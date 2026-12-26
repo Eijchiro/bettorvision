@@ -24,5 +24,5 @@ test('checks run in the game window, on a new day, and rarely otherwise', () => 
   const m = { today: D, builtAt: '2026-12-26T14:00:00Z', starts: ['2026-12-26T18:00Z', '2026-12-27T03:30Z'], allFinal: false, open: 2 };
   assert.equal(due(null, D), true); assert.equal(due(m, D, at('14:30')), false); assert.equal(due(m, D, at('14:56')), true); assert.equal(due(m, '2026-12-27', at('14:30')), true);
   assert.equal(due(m, D, at('14:54')), false);
-  const done = { ...m, builtAt: '2026-12-26T23:00:00Z', allFinal: true }; assert.equal(due({ ...done, open: 0 }, D, at('23:05')), false); assert.equal(due({ ...done, open: 0 }, D, at('23:56')), true, 'hourly after the last game'); assert.equal(due({ ...done, open: 1 }, D, at('23:05')), true);
+  const done = { ...m, builtAt: '2026-12-26T23:00:00Z', allFinal: true }; assert.equal(due({ ...done, open: 0 }, D, at('23:05')), false); assert.equal(due({ ...done, open: 0 }, D, at('23:56')), true, 'hourly after the last game'); assert.equal(due({ ...m, builtAt: '2026-12-26T14:00:00Z', ungraded: 1 }, D, at('14:05')), true, 'a missing result'); assert.equal(due({ ...done, open: 1 }, D, at('23:05')), true);
 });

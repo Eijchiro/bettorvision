@@ -254,3 +254,4 @@ body:has(.court){background:#F9F5EF}.page.court{max-width:1560px}.court .foot{co
 @media(max-width:900px){.build{grid-template-columns:minmax(0,1fr)}.build .mine{order:0;position:static}}
 @media(max-width:600px){.pfilters{grid-template-columns:1fr 1fr}.pfilters input{grid-column:1/-1}.meter span{font-size:13px}.prow .ou{grid-column:1/-1}.ou .chip{flex:1}}
 .pfilters input{border:1px solid var(--line);border-radius:12px;background:#DCEFFC;color:inherit;font:inherit;min-height:46px;padding:8px 14px}.mine .li{margin-bottom:12px}.build{scroll-margin-top:90px}
+.hnav{display:flex;gap:10px;align-items:center;margin:4px 0 14px}.hnav select{flex:0 1 340px;min-width:0}.hnav button:disabled{opacity:.4;cursor:default}

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 process.env.DATA_DIR = mkdtempSync('/tmp/bv-parlay-');
-const { combos, fallback, gradeParlay, trackParlays } = await import('../server/parlays.js'), { swapDue } = await import('../server/slate.js');
+const { combos, fallback, gradeParlay, trackParlays } = await import('../server/parlays.js'), { gameDay } = await import('../server/slate.js');
 const N = Date.parse('2027-01-05T18:00Z'), start = new Date(N + 2 * 36e5).toISOString(), games = ['a', 'b', 'c', 'd'].map(id => ({ id, state: 'pre', start, status: '' }));
 const mk = (id, gameId, verdict, chance, line = 1.5) => ({ p: { id, name: 'P' + id, team: 'T' + gameId, teamId: 't' + gameId, opp: { abbr: 'X' }, home: true, gameId, games: [] }, ev: { cat: '3PM', side: 'over', line, price: -120, verdict, chance } });
 const ids = l => l.map(c => (c.pick ?? c.legs).map(x => x.p?.id ?? x.id).join('+'));
@@ -20,9 +20,10 @@ test('parlays: early ones float, then lock, get pulled for injury, and are grade
   const end = await go({ pool: [], now: N + 9 * 36e5, games: games.map(g => ({ ...g, state: 'post' })), history: { games: { a: box(row('1', 3)), b: box(row('2', 2)), c: box(row('3', 0)) } } });
   assert.deepEqual([end.doubles.won, end.doubles.lost, end.triples.won, end.triples.lost], [1, 0, 0, 1]); assert.equal(end.past.length, 2); assert.equal(end.past.find(x => x.legs.length === 3).legs[2].result, 0);
 });
-test('parlays: a void leg drops out, and the day changes about an hour after the last game', () => {
+test('parlays: a void leg drops out, and the day changes as soon as the last game ends', async () => {
   assert.equal(gradeParlay({ legs: [{ void: true }, { win: true }] }).win, true); assert.equal(gradeParlay({ legs: [{ void: true }, { void: true }] }).void, true); assert.equal(gradeParlay({ legs: [{ win: true }, {}] }).win, undefined);
-  const d = { date: '2027-01-05', at: N }; assert.equal(swapDue(d, d.date, N + 40 * 6e4), false); assert.equal(swapDue(d, d.date, N + 56 * 6e4), true); assert.equal(swapDue(d, '2027-01-06', N + 9e9), false);
+  const board = m => async d => (m[d] ?? []).map(state => ({ state })), day = async (m, t = '2027-01-05') => (await gameDay(t, board(m)))[0];
+  assert.equal(await day({ '2027-01-05': ['post', 'in'], '2027-01-06': ['pre'] }), '2027-01-05'); assert.equal(await day({ '2027-01-05': ['post', 'post'], '2027-01-06': ['pre'] }), '2027-01-06', 'right after the last game'); assert.equal(await day({ '2027-01-05': ['post'], '2027-01-08': ['pre'] }), '2027-01-08'); assert.equal(await day({ '2027-01-05': ['post'] }), '2027-01-05', 'season over');
 });
 test('parlays: a day is never empty when there are lines, and the fallback is marked riskier', async () => {
   const spare = [mk('7', 'a', 'none', .56), mk('8', 'a', 'consider', .6), mk('9', 'b', 'none', .53)], go = o => trackParlays({ date: '2027-02-01', games, pool: [], spare, history: { games: {} }, open: N, now: N, ...o });

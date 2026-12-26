@@ -37,6 +37,7 @@ export async function send(text, token, channel) {
 // A full check runs from 3 hours before the first game until every pick is graded, on a new day, and every hour otherwise.
 export function due(meta, today, now = Date.now()) {
   if (!meta || meta.today !== today || now - Date.parse(meta.builtAt) > 55 * 60e3) return true;
+  if (meta.ungraded > 0) return true; // the day changed but a result is still missing
   const started = meta.starts.length && now >= Math.min(...meta.starts.map(s => Date.parse(s))) - LEAD;
   return !!started && (!meta.allFinal || meta.open > 0);
 }

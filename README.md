@@ -43,7 +43,7 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 
 - On a matchup page, hover (or tap) the player to open a ring with one slice per posted line. Choosing a slice opens the last 10 games.
 - Steals and blocks lines are shown but never rated: the rating rules were only tested on points, rebounds, assists, threes and their combos.
-- Picks are saved with their line and side when first posted, in `data/tracked.json`, and graded from the final box score. Did-not-play is Void. Hit and miss labels show only on the Home picks. The Best bets page shows the record of its own picks; the Prop finder shows every Best Bet (Strong and Lean are saved but not shown).
+- Picks are saved with their line and side when first posted, in `data/tracked.json`, and graded from the final box score. Did-not-play is Void. Hit and miss labels show only on the Home picks. Past picks are on the history page, by date; the Prop finder shows every Best Bet (Strong and Lean are saved but not shown).
 - On a day without games the site shows the next game day.
 
 ## Outside picks and extra factors
@@ -63,6 +63,6 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - Factors tested on 43,129 player games (2022-23 to December 2026). Kept: scoring history against the opponent (`server/versus.json`, small but repeated in both halves of the data) and a regular teammate newly out (points and assists). Not counted: career rebounds, assists and threes against the opponent. Past-season meetings are not shown on the site. Dropped because they showed no effect: Christmas games, a player's own Christmas history, facing a former team, back-to-backs, long rest, and the opponent's last eight games of defense beyond its season numbers.
 - An absence counts as new unless the player's last 10 games were mostly without that teammate.
 
-- About an hour after the last game is final, the site moves to the next game day (`gameDay`). `server/parlays.js` suggests parlays by chance to hit (Best, Strong, then at most one Lean), keeps them at their lines from the big check on, and grades them in `data/parlays.json`.
+- As soon as the last game is final, the site moves to the next game day (`gameDay`). `server/parlays.js` suggests parlays by chance to hit (Best, Strong, then at most one Lean), keeps them at their lines from the big check on, and grades them in `data/parlays.json`.
 
 - Build your own (Parlay page) takes Over or Under on any open prop. `rateParlay` in `shared/engine.js` starts at Strong and each problem caps it: Good, Consider, Bad or Avoid.

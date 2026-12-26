@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => (/^https:\/\//.test(u ?? '') ? esc(u) : '#home');
 const f1 = x => (Math.round(x * 10) / 10).toFixed(1), pct = x => (x * 100).toFixed(1) + '%', price = p => (p > 0 ? '+' : '') + p;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('bv-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('bv-' + k, JSON.stringify(v)); } catch {} } };
-let S, P, G, prefs = store.get('prefs', { tz: 'local', team: '' }), legs = store.get('legs', []), open = null, pk = { q: '', game: '', cat: '', n: 10 }, spot = {}, paused = false, filt = { q: '', cat: '', v: 'plays', game: '', side: '', sort: 'rating', n: 40 }, view = { n: 10, w: 'all' }, day, custom = {};
+let S, P, G, prefs = store.get('prefs', { tz: 'local', team: '' }), legs = store.get('legs', []), open = null, pk = { q: '', game: '', cat: '', n: 10 }, spot = {}, paused = false, filt = { q: '', cat: '', v: 'plays', game: '', side: '', sort: 'rating', n: 40 }, view = { n: 10, w: 'all' }, day, hday, custom = {};
 
 /* ---------- helpers ---------- */
 const tz = () => (prefs.tz === 'et' ? { timeZone: 'America/New_York' } : {});
@@ -105,7 +105,7 @@ const pages = {
     // Both sides of every line. When one side is rated, the other side is the one to avoid.
     const box = (p, x, side) => { const v = side === x.side ? x.verdict : ['best', 'strong'].includes(x.verdict) ? 'avoid' : 'none'; return `<a class="bx ${v}" href="${solo(p, x.cat)}"><b>${short3(x.cat)}${v === 'best' ? flame : ''}</b><span class="mono">${side} ${x.line}</span><i>${BADGE[v]}</i></a>`; };
     const top = (p, kind) => { const l = p.log.slice(0, 10); return `${face(p, 42)}<div><h3>${kind === 'Unavailable' ? esc(p.name) : `<a class="open" href="${solo(p)}">${esc(p.name)}</a>`}</h3><p>${esc(p.pos)} · ${kind}</p><p class="mono">${l.length ? `${f1(mins(p))} MIN · ${l.filter(x => x.st).length} starts / L${l.length}` : 'No recent games'}</p></div>`; };
-    const row = (p, kind) => { const e = SEQ.map(c => p.props[c]).filter(Boolean).sort((a, b) => RANK[a.verdict] - RANK[b.verdict]), t = e[0]?.verdict; return `<article class="dk"><div class="dk-top">${top(p, kind)}${t && RANK[t] < 3 ? `<span class="bdg ${t}">${t === 'best' ? flame : ''}${BADGE[t]}</span>` : ''}</div>${e.length ? `<div class="bxs" tabindex="0" role="group" aria-label="${esc(p.name)} props">${e.map(x => [x.side ?? 'over', (x.side ?? 'over') === 'over' ? 'under' : 'over'].map(d => box(p, x, d)).join('')).join('')}</div>` : '<p class="nil">No prop lines</p>'}</article>`; };
+    const row = (p, kind) => { const e = SEQ.map(c => p.props[c]).filter(Boolean).sort((a, b) => RANK[a.verdict] - RANK[b.verdict]), t = e[0]?.verdict; return `<article class="dk"><div class="dk-top">${top(p, kind)}${t && RANK[t] < 3 ? `<span class="bdg ${t}">${t === 'best' ? flame : ''}${BADGE[t]}</span>` : ''}</div>${e.length ? `<div class="bxs" tabindex="0" role="group" aria-label="${esc(p.name)} props">${e.map(x => [x.side ?? 'over', (x.side ?? 'over') === 'over' ? 'under' : 'over'].map(d => box(p, x, d)).join('')).join('')}</div>` : `<p class="nil">${g.state === 'pre' ? 'No lines yet. Tap to see stats.' : 'No prop lines'}</p>`}</article>`; };
     const hurt = i => { const p = P.get(i.playerId); return `<article class="dk off"><div class="dk-top">${p ? top(p, 'Unavailable') : `${face({ id: i.playerId, name: i.name }, 42)}<div><h3>${esc(i.name)}</h3><p>${esc(i.pos ?? '')} · Unavailable</p></div>`}<span class="bdg out">${esc(i.status)}</span></div></article>`; };
     const board = t => { const l = ps.filter(p => p.teamId === t.id && !gone.has(p.id)), st = byMin(l.filter(p => p.starter)), be = byMin(l.filter(p => !p.starter && (Object.keys(p.props).length || mins(p) >= 15))), ot = byMin(l.filter(p => !st.includes(p) && !be.includes(p))), h = sick(t), sec = (n, x) => (x ? `<h4>${n}</h4>${x}` : '');
       return `<section class="board"><header>${logo(t, 34)}<div><h2>${esc(t.full)}</h2><p>${esc(t.record ?? '')}</p></div><span class="lbl">Team player prop board</span></header><div class="b-in">${sec('Starters', st.length ? `<div class="dks">${st.map(p => row(p, 'Starter')).join('')}</div>` : '')}${sec('Bench', be.length ? `<div class="dks">${be.map(p => row(p, 'Bench')).join('')}</div>` : '')}${sec('Other players to analyze', ot.length ? `<div class="pills">${ot.map(p => `<a href="${solo(p)}">${esc(p.name)}</a>`).join('')}</div>` : '')}${sec('Injured / unavailable players', h.length ? `<div class="dks">${h.map(hurt).join('')}</div>` : S.injuries ? '' : '<p>The injury report could not be loaded.</p>')}</div></section>`; };
@@ -114,14 +114,21 @@ const pages = {
   },
   // Full screen: one player and the ring of props.
   player(id) {
-    const p = P.get(id), g = p && G.get(p.gameId); if (!p || !lineup(g).includes(p)) return missing();
+    const p = P.get(id), g = p && G.get(p.gameId); if (!p) return missing();
+    if (!lineup(g).includes(p)) return pages.prop(id, 'PTS'); // no lines yet: his stats, last 10 and matchup are still there
     spot[g.id] = lineup(g).indexOf(p);
     return `<div class="solo"><h1 class="sr">${esc(p.name)}</h1>${heroHTML(g)}</div>`;
   },
   best() {
     const l = topPicks(), b = S.tracked.best, real = l.some(x => x.ev.verdict === 'best');
-    return page('Best bets', dlong(S.date), `${covered()}${l.length ? `${real ? '' : `<p class="muted">Nothing earned Best Bet, so these are the strongest we found.</p>`}${l.map(bestCard).join('')}` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}
-    <section class="card"><div class="row-head"><h2>Best bet history</h2><span class="small muted">Since ${dshort(S.tracked.since)}</span></div><p class="rec">${tally(b)}${b.open ? `<span class="muted">${b.open} waiting</span>` : ''}</p>${byDay(b.picks, l => `<div class="scroll" tabindex="0"><table><thead><tr><th class="l">Player</th><th class="l">Pick</th><th>Got</th><th>Result</th></tr></thead><tbody>${l.map(x => `<tr><td class="l">${esc(x.name)}</td><td class="l">${bet(x, 1)}</td><td>${x.result ?? '–'}</td><td>${how(x)}</td></tr>${x.why ? `<tr class="whyrow"><td class="l" colspan="4">${esc(x.why.join(' '))}</td></tr>` : ''}`).join('')}</tbody></table></div>`)}</section>`);
+    return page('Best bets', dlong(S.date), `${covered()}${l.length ? `${real ? '' : `<p class="muted">Nothing earned Best Bet, so these are the strongest we found.</p>`}${l.map(bestCard).join('')}` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}`, '<a class="btn main" href="#history">Best bets history</a>');
+  },
+  history() {
+    const b = S.tracked.best, days = [...new Set(b.picks.map(x => x.date))].sort(), at = days.includes(hday) ? hday : days.at(-1), i = days.indexOf(at), l = b.picks.filter(x => x.date === at), n = l.filter(x => x.win != null);
+    const go = (d, ic, label) => `<button class="btn round" ${d ? `data-hday="${d}"` : 'disabled'} aria-label="${label}">${icon(ic)}</button>`;
+    return page('Best bets history', '', days.length ? `<p class="rec"><span class="muted">All time</span>${tally(b)}</p>
+    <div class="hnav">${go(days[i - 1], 'prev', 'Earlier day')}<select id="hday" aria-label="Date">${[...days].reverse().map(d => `<option value="${d}"${d === at ? ' selected' : ''}>${dlong(d)}</option>`).join('')}</select>${go(days[i + 1], 'next', 'Later day')}</div>
+    <section class="card"><div class="row-head"><h2>${dshort(at)}</h2><b class="mono">${n.filter(x => x.win).length}/${n.length} hit</b></div><ul class="legs">${l.map(x => `<li><span><b>${esc(x.name)}</b> ${bet(x, 1)}</span><span class="tag ${x.void ? 'none' : x.win ? 'strong' : 'avoid'}">${x.void ? 'Void' : x.win ? 'Hit' : 'Miss'}</span></li>`).join('')}</ul></section>` : empty('No history yet', 'Finished Best Bets will be listed here by date.'), '<a class="btn" href="#best">Back to Best bets</a>');
   },
   finder() {
     const q = filt.q.toLowerCase().trim(), rank = { best: 0, strong: 1, consider: 2, avoid: 3, none: 4 };
@@ -173,7 +180,7 @@ const pages = {
     const combo = x => { const live = x.legs.some(g => G.get(g.gameId)?.state !== 'pre'), f = assess(x.legs.map(g => ({ p: P.get(g.id) ?? { ...g, opp: { abbr: g.opp } }, ev: { ...g, verdict: g.tier } }))), done = x.win != null || x.void;
       return `<div class="card combo"><div class="row-head"><h3>${x.legs.length}-leg parlay</h3>${done ? how(x) : live ? '<span class="tag none">Started</span>' : x.risky ? '<span class="tag consider">Riskier</span>' : `<span class="tag ${f.verdict}">${f.label}</span>`}</div>${x.risky && !done ? '<p class="small muted">No strong parlay today. This is the best one available, so bet less or skip it.</p>' : ''}${legList(x)}${done || live ? '' : `${f.breakEven ? `<p class="small muted">Must land more than ${pct(f.breakEven)} of the time to pay off at these prices.</p>` : ''}<button class="btn main" data-legs="${x.legs.map(r => `${r.id}:${r.cat}:${r.side}`).join(',')}">Use this parlay</button>`}</div>`; };
     const kinds = [['Best doubles', '2 legs. Both must hit.', 2, 'No good double right now'], ['Best triples', '3 legs. All three must hit, so these lose more often.', 3, 'No good triple right now']];
-    return page('Parlay', S.early ? `${dlong(S.date)}. Early look, so these can change until the full check.` : '', `${kinds.map(([h, sub, k, none]) => { const l = R.today.filter(x => x.legs.length === k); return `<section class="stack"><div><h2>${h}</h2><p class="muted">${sub}</p></div>${l.length ? `<div class="grid combos">${l.map(combo).join('')}</div>` : empty(...(S.games.some(g => g.state === 'pre') ? [none, 'It takes Best Bet, Strong or Lean picks from different games, with nobody in doubt.'] : ["Today's games have all started", 'New suggestions show up about an hour after the last game.']))}</section>`; }).join('')}
+    return page('Parlay', S.early ? `${dlong(S.date)}. Early look, so these can change until the full check.` : '', `${kinds.map(([h, sub, k, none]) => { const l = R.today.filter(x => x.legs.length === k); return `<section class="stack"><div><h2>${h}</h2><p class="muted">${sub}</p></div>${l.length ? `<div class="grid combos">${l.map(combo).join('')}</div>` : empty(...(S.games.some(g => g.state === 'pre') ? [none, 'It takes Best Bet, Strong or Lean picks from different games, with nobody in doubt.'] : ["Today's games have all started", 'New suggestions show up when the last game ends.']))}</section>`; }).join('')}
     <section class="stack" id="build"><div><h2>Build your own</h2><p class="muted">Tap Over or Under to add a prop.</p></div><div class="build">${myParlay(l)}${picker()}</div></section>
     <section class="card"><div class="row-head"><h2>Parlay history</h2></div><p class="rec"><span class="muted">Doubles</span>${tally(R.doubles)}<span class="muted">Triples</span>${tally(R.triples)}${R.doubles.open + R.triples.open ? `<span class="muted">${R.doubles.open + R.triples.open} waiting</span>` : ''}</p>${byDay(R.past, l => `<div class="grid combos past">${l.map(x => `<div class="combo"><div class="row-head"><h3>${x.legs.length}-leg parlay</h3>${how(x)}</div>${legList(x)}</div>`).join('')}</div>`) || '<p class="muted">Finished parlays will be listed here with a hit or miss for each leg.</p>'}</section>`);
   },
@@ -515,7 +522,7 @@ const NAV = [['home', 'Home'], ['games', 'Games'], ['best', 'Best bets'], ['find
 function render(keep) {
   if (!S) return; // still loading; the first load renders whatever page is open
   const [r, a, b] = (location.hash.slice(1) || 'home').split('-'), fn = Object.hasOwn(pages, r) ? pages[r] : pages.home;
-  const cur = { game: 'games', player: 'games', prop: 'finder' }[r] ?? r;
+  const cur = { game: 'games', player: 'games', prop: 'finder', history: 'best' }[r] ?? r;
   $('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" ${k === cur ? 'aria-current="page"' : ''}>${n}${k === 'parlay' && legs.length ? `<span class="count">${legs.length}</span>` : ''}</a>`).join('');
   $('#tabs').innerHTML = NAV.slice(0, 5).map(([k, n]) => `<a href="#${k}" ${k === cur ? 'aria-current="page"' : ''}>${icon(k, 22)}${n.replace('Prop finder', 'Finder')}</a>`).join('');
   $('.gear').innerHTML = icon('preferences', 22);
@@ -538,7 +545,7 @@ main.addEventListener('click', e => {
   else if (d.legs) {
     if ('add' in d) { const [id, cat] = d.legs.split(':'); if (inLegs(id, cat)) return void (location.hash = 'parlay'); legs = [...legs.filter(l => !l.startsWith(id + ':')), d.legs]; toast('Added to your parlay'); store.set('legs', legs); render(1); }
     else { legs = d.legs.split(','); store.set('legs', legs); toast('Added to your parlay'); if (location.hash === '#parlay') render(1); else location.hash = 'parlay'; }
-  } else if (d.pick) {
+  } else if (d.hday) { hday = d.hday; render(1); } else if (d.pick) {
     const [id, cat, side] = d.pick.split(':'), had = inLegs(id, cat, side); legs = legs.filter(k => !k.startsWith(`${id}:${cat}:`) && k !== `${id}:${cat}`); if (!had) legs = [...legs, d.pick];
     const spotOf = () => $(`[data-pick="${d.pick}"]`), y = spotOf().getBoundingClientRect().top;
     store.set('legs', legs); render(1); const b = spotOf(); if (b) { scrollBy({ top: b.getBoundingClientRect().top - y, behavior: 'instant' }); b.focus({ preventScroll: true }); } const on = $('.meter .on'); if (on) toast(`Your parlay: ${on.textContent}`); // the list stays put while the parlay above it grows
@@ -547,6 +554,7 @@ main.addEventListener('click', e => {
   else if (d.step || 'reset' in d) { const [, id, cat] = location.hash.split('-'), k = id + cat, base = custom[k] ?? P.get(id).markets[cat]?.line ?? Math.floor(avg(P.get(id).log.slice(0, 10).map(x => stat(x, cat)))) - .5; if (d.step) custom[k] = Math.max(.5, base + +d.step); else delete custom[k]; render(1); focusBack(d.step ? `[data-step="${d.step}"]` : '#line'); }
 });
 main.addEventListener('change', e => {
+  if (e.target.id === 'hday') { hday = e.target.value; render(1); $('#hday')?.focus(); return; }
   if (e.target.id === 'pgame' || e.target.id === 'pcat') { const id = e.target.id; pk[id === 'pgame' ? 'game' : 'cat'] = e.target.value; pk.n = 10; render(1); $('#' + id)?.focus({ preventScroll: true }); return; }
   const { id, value: v } = e.target;
   if (id === 'line') { const [, pid, cat] = location.hash.split('-'), n = parseFloat(v.replace(',', '.')); if (n > 0 && n < 100) custom[pid + cat] = n; else delete custom[pid + cat]; render(1); }

@@ -20,15 +20,10 @@ const attempt = async (name, sources, fn, fallback) => {
 
 // The record starts on the day this site went live. Nothing before it is counted.
 export const START = '2026-12-24';
-// Once every game is final, results stay up for about an hour, then the next game day takes over. On a day without games, show the next day that has them.
-export const SWAP = 55 * 60e3;
-export const swapDue = (done, today, now = Date.now()) => done?.date === today && now - done.at >= SWAP;
-async function gameDay(today) {
-  const first = await scoreboard(today), over = first.length > 0 && first.every(g => g.state === 'post');
-  let done = await load('finished', null);
-  if (over && done?.date !== today) await save('finished', done = { date: today, at: Date.now() });
-  if (first.length && !(over && swapDue(done, today))) return [today, first];
-  for (let n = 1; n <= 7; n++) { const d = addDays(today, n), g = await scoreboard(d).catch(() => []); if (g.length) return [d, g]; }
+// As soon as every game is final, the next game day takes over. On a day without games, show the next day that has them.
+export async function gameDay(today, board = scoreboard) {
+  const first = await board(today); if (first.length && !first.every(g => g.state === 'post')) return [today, first];
+  for (let n = 1; n <= 7; n++) { const d = addDays(today, n), g = await board(d).catch(() => []); if (g.length) return [d, g]; }
   return [today, first];
 }
 
