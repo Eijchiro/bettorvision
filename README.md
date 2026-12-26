@@ -1,0 +1,64 @@
+# BettorVision
+
+NBA player-prop research guide built only on free public data. Not a sportsbook.
+
+## Run it
+
+Needs Node 20 or newer. There is nothing to install.
+
+```bash
+npm start
+```
+
+Then open http://localhost:3000. The server refreshes every 10 minutes and keeps its files in `data/`
+(set `DATA_DIR` to a persistent disk when hosting, or the live track record is lost on redeploy).
+
+## Automatic checks
+
+`.github/workflows/check.yml` runs `scripts/publish.js` about every 5 minutes: from 3 hours before the first game until every pick is graded, and every 3 hours otherwise. It rebuilds the site (GitHub Pages) and posts Slack alerts (`server/alerts.js`) when the secret `SLACK_BOT_TOKEN` is set. Picks and results are kept on the `record` branch. Raw outside picks are never committed.
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `shared/engine.js` | Projections, the nine checks, ratings, and how picks fit together. Used by server, browser and backtest |
+| `server/espn.js` | Schedule, box scores, injuries, DraftKings lines (all from ESPN) |
+| `server/covers.js` | Reads Covers' daily picks articles, with links back |
+| `server/context.js` | Minutes, role, opponent, absences, using only games before the date |
+| `server/slate.js` | Builds the day's data, best bets, pairs, and grades the live record |
+| `server/backtest.js` | Replays the rules over past games |
+| `web/` | The site |
+
+`npm test` runs the tests, `npm run backtest` prints the replay record.
+
+## Good to know
+
+- The rating thresholds are in `RULES` in `shared/engine.js`.
+- ESPN's feeds are public but undocumented and can change. Player photos and team logos belong to their owners; check licensing before running this commercially.
+- Not available for free: potential assists, touches, rebound chances, primary defenders. Outside picks come only from free sites whose terms do not ban automated reading (`server/sites.js` lists them).
+- Behind an HTTP proxy, start with `NODE_USE_ENV_PROXY=1`.
+- For a new season, set `SEASON_START=YYYY-MM-DD` and start with an empty `data/`.
+
+## Prop wheel and graded picks
+
+- On a matchup page, hover (or tap) the player to open a ring with one slice per posted line. Choosing a slice opens the last 10 games.
+- Steals and blocks lines are shown but never rated: the rating rules were only tested on points, rebounds, assists, threes and their combos.
+- Picks are saved with their line and side when first posted, in `data/tracked.json`, and graded from the final box score. Did-not-play is Void. Hit and miss labels show only on the Home picks. The Best bets page shows the record of its own picks; the Prop finder shows every Best Bet (Strong and Lean are saved but not shown).
+- On a day without games the site shows the next game day.
+
+## Outside picks and extra factors
+
+- `server/guides.js`, `server/covers.js` and `server/sites.js` read free public picks and projections each day. Each source counts once per prop (`consensus` in `shared/engine.js`). The page only shows how many agree, never who.
+- Ratings (`evaluate` in `shared/engine.js`): Strong needs a hit in 7+ of the last 10, Best 8+. The one exception is a clear lineup effect: 70%+ (Best: 80%+ in 5+ games) in at least 4 games with tonight's lineup, and at least 30 points better than in other games.
+- Every other criterion then counterchecks it: outside picks, season form, minutes, position matchup, the opponent's last 10 games (record, streak, defense), blowout risk, our projection, sportsbook odds, health. Strong may miss two (one for lineup picks), Best one. The odds can never block a pick alone.
+- "Top option tonight" / "More shots tonight" (`topOption`) compares a player's numbers with and without a top-three shooter who is newly out. Information only: points overs hit 34 of 80 for new top options.
+- Lesson from December 25, checked on the season: an under cannot be a Best Bet when a teammate is newly out. Each losing Best Bet gets a box-score review (`lossReview`).
+- A Best Bet is locked for the day in Best bets at the line it was picked at. Prop finder shows the live line. Any injury listing before the start pulls it (not counted in the record) until the player is cleared.
+- "Bigger role lately" (`biggerRole`) is shown for information only; it failed the replay as a reason to upgrade.
+- `chance` is a separate honest estimate, mostly from the odds. It ranks picks within a rating; it does not set the rating.
+- Replay, Nov 10 to Dec 23, without outside picks: Best and Strong each hit about 55%, no better than the odds implied. A long hit streak did not add information beyond the odds. Do not tune the cut-offs to improve this.
+- One prop per player in Prop finder and the record; a second only when both are Best (`onePer`). Home and Best bets show every Best Bet, with no limit. Best also needs an outside pick behind it, our projection on the same side, and at least eight games when it rests on tonight's lineup.
+- `server/records.js` saves every outside pick before tip-off (`data/guide-log.json`) and grades it privately.
+- Full analysis and Best bets show this season's games against tonight's opponent, from the live log. Context only.
+- Factors tested on 43,129 player games (2022-23 to December 2026). Kept: scoring history against the opponent (`server/versus.json`, small but repeated in both halves of the data) and a regular teammate newly out (points and assists). Not counted: career rebounds, assists and threes against the opponent. Past-season meetings are not shown on the site. Dropped because they showed no effect: Christmas games, a player's own Christmas history, facing a former team, back-to-backs, long rest, and the opponent's last eight games of defense beyond its season numbers.
+- An absence counts as new unless the player's last 10 games were mostly without that teammate.

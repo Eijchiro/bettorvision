@@ -1,0 +1,14 @@
+{
+  "name": "bettorvision",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NBA player-prop research guide built on free public data",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.js",
+    "update-data": "node scripts/update-data.js",
+    "backtest": "node scripts/backtest.js",
+    "test": "node --test"
+  }
+}

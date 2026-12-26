@@ -1,0 +1,71 @@
+name: Check for Best Bets
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        if: github.event_name == 'push'
+        run: npm test
+      - name: Load saved data
+        uses: actions/cache/restore@v4
+        with:
+          path: data
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+      - name: Load the record
+        run: |
+          git fetch --depth 1 origin record
+          mkdir -p data
+          for f in tracked alerts; do git show FETCH_HEAD:$f.json > data/$f.json; done
+      - name: Check
+        id: check
+        run: node scripts/publish.js
+        env:
+          HOSTED: '1'
+          FORCE: ${{ github.event_name != 'schedule' && '1' || '' }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: '#nbabets'
+      - name: Save the record
+        if: steps.check.outputs.built == 'true'
+        run: |
+          git worktree add -q --detach ../record FETCH_HEAD
+          cp data/tracked.json data/alerts.json ../record/
+          cd ../record
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Update record'
+          git push origin HEAD:record
+      - name: Save data for next time
+        if: steps.check.outputs.built == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: data-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.check.outputs.built == 'true'
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
+        id: deploy
+        if: steps.check.outputs.built == 'true'
