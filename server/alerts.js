@@ -34,9 +34,9 @@ export async function send(text, token, channel) {
   const r = await fetch('https://slack.com/api/chat.postMessage', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ channel, text }), signal: AbortSignal.timeout(15000) });
   const j = await r.json(); if (!j.ok) throw new Error(`Slack said: ${j.error}`);
 }
-// A full check runs from 3 hours before the first game until every pick is graded, on a new day, and every 3 hours otherwise.
+// A full check runs from 3 hours before the first game until every pick is graded, on a new day, and every hour otherwise.
 export function due(meta, today, now = Date.now()) {
-  if (!meta || meta.today !== today || now - Date.parse(meta.builtAt) > 3 * 36e5) return true;
+  if (!meta || meta.today !== today || now - Date.parse(meta.builtAt) > 55 * 60e3) return true;
   const started = meta.starts.length && now >= Math.min(...meta.starts.map(s => Date.parse(s))) - LEAD;
   return !!started && (!meta.allFinal || meta.open > 0);
 }

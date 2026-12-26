@@ -11,7 +11,7 @@ await rm('_site', { recursive: true, force: true }); await mkdir('_site/shared',
 await cp('web', '_site', { recursive: true }); await cp('shared/engine.js', '_site/shared/engine.js');
 await writeFile('_site/slate.json', JSON.stringify(slate));
 await save('meta', { today: currentSlate(), date: slate.date, builtAt: slate.builtAt, starts: slate.games.map(g => g.start), allFinal: slate.games.every(g => g.state === 'post'), open: tracked.filter(x => x.date === slate.date && x.top && x.win == null && !x.void && !x.pulled).length });
-console.log(slate.date, slate.games.length, 'games,', slate.picks.top.length, 'open best bets');
+console.log(slate.date, slate.games.length, 'games,', slate.picks.top.length, 'open best bets;', JSON.stringify(slate.coverage));
 const { SLACK_BOT_TOKEN: token, SLACK_CHANNEL: channel } = process.env, a = alerts(tracked, slate, await load('alerts', {}));
 if (!token) console.log(`Slack is not set up. ${a.posts.length} alert(s) waiting.`);
 else {

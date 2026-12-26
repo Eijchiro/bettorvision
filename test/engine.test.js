@@ -132,6 +132,12 @@ test('a Best Bet is locked for the day: same line and side after the market move
   assert.equal(sick.locked, undefined, 'an injury listing takes it out'); assert.equal(off.tonight.at(-1).pulled, 'Day-To-Day'); assert.equal(off.best.open, 0);
   const well = mk(2.5, 'over', 'strong'), back = await run(well); assert.equal(well.locked['3PM'].line, 2.5, 'back once cleared'); assert.equal(back.tonight.at(-1).pulled, undefined);
   assert.equal((await track(D, [], games, none)).tonight.filter(x => x.id === 'w').length, 1, 'kept even if the prop disappears');
+  // Before the big check nothing is locked: the pick follows the line, and can go away.
+  const E = '2027-01-06', far = [{ id: 'L', state: 'pre', start: new Date(Date.now() + 9 * 36e5).toISOString(), status: '' }], soon = [{ ...far[0], start: games[0].start }];
+  const step = async (p, gs) => { applyLocks([p], await store.load('tracked', []), E, gs); const ev = p.props['3PM']; return (await track(E, [{ p, ev, top: ev.verdict === 'best' }], gs, none)).tonight.filter(x => x.id === 'w'); };
+  await step(mk(1.5, 'over', 'best'), far); assert.deepEqual((await step(mk(2.5, 'over', 'best'), far)).map(x => x.line), [2.5]);
+  const all = await store.load('tracked', []); for (const x of all) if (x.date === E) x.savedAt = new Date(Date.now() - 8 * 36e5).toISOString(); await store.save('tracked', all);
+  const big = mk(2.5, 'over', 'strong'); assert.deepEqual((await step(big, soon)), [], 'the big check decides again, so a weaker pick leaves Best bets'); assert.equal(big.locked, undefined);
 });
 
 test('outside guides can hold a rating back or support it, and only count at a line they cover', async () => {

@@ -26,10 +26,13 @@ async function gameDay(today) {
   return [today, first];
 }
 
+// The day's big check: 3 hours before the first game (5 minutes of slack for the timer). Best Bets are only an early look until then; from then on they are locked.
+export const opens = games => Math.min(...games.map(g => Date.parse(g.start))) - 185 * 60e3;
+
 // Hosted checks start fresh each time, so outside picks are kept on disk and those sites are asked at most every 20 minutes.
-async function polite(name, date, good, fn) {
+async function polite(name, date, open, good, fn) {
   if (!process.env.HOSTED) return fn();
-  const old = await load('kept-' + name, null); if (old?.date === date && Date.now() - old.at < 20 * 6e4) return old.value;
+  const old = await load('kept-' + name, null); if (old?.date === date && Date.now() - old.at < 20 * 6e4 && !(Date.now() >= open && old.at < open)) return old.value; // the big check always asks again
   const value = await fn(); if (good(value)) await save('kept-' + name, { date, at: Date.now(), value }); return value;
 }
 
@@ -39,8 +42,8 @@ export async function buildSlate(today = currentSlate()) {
   const [date, games] = await gameDay(today);
   const [inj, covers, guides, ...next] = await Promise.all([
     attempt('ESPN injury report', sources, injuries, null),
-    polite('covers', date, v => v.status !== 'unavailable', () => coversPicks(date)).catch(e => ({ picks: [], status: 'unavailable', error: e.message })),
-    polite('guides', date, v => !/failed/.test(v.status?.covers) && !/failed/.test(v.status?.bettingpros), () => outsideGuides(date)).catch(e => ({ all: [], status: { error: e.message } })),
+    polite('covers', date, opens(games), v => v.status !== 'unavailable', () => coversPicks(date)).catch(e => ({ picks: [], status: 'unavailable', error: e.message })),
+    polite('guides', date, opens(games), v => !/failed/.test(v.status?.covers) && !/failed/.test(v.status?.bettingpros), () => outsideGuides(date)).catch(e => ({ all: [], status: { error: e.message } })),
     ...[1, 2, 3, 4, 5, 6].map(n => scoreboard(addDays(date, n)).catch(() => [])),
   ]);
   sources.push({ name: 'ESPN schedule and box scores', status: missed.length ? 'partial' : 'ok', note: missed.length ? `${missed.length} items could not be loaded` : null, at: new Date().toISOString() });
@@ -80,6 +83,11 @@ export async function buildSlate(today = currentSlate()) {
       players.push(p);
     }
   }
+
+  // What the check covered, so gaps are visible: games without lines yet, and players with lines we could not place on a team.
+  const placed = new Set(players.map(p => p.id)), name = g => `${g.away.abbr} @ ${g.home.abbr}`;
+  const coverage = { games: games.length, players: players.filter(p => Object.keys(p.markets).length).length, props: players.reduce((n, p) => n + Object.keys(p.markets).filter(c => CATS[c]).length, 0),
+    waiting: games.filter(g => g.state === 'pre' && !Object.keys(markets[g.id]).length).map(name), unplaced: games.reduce((n, g) => n + (g.state === 'pre' ? Object.keys(markets[g.id]).filter(id => !placed.has(id) && !outIds.has(id)).length : 0), 0) };
 
   // Outside guides first, then the ratings that use them.
   for (const p of players) {
@@ -124,16 +132,16 @@ export async function buildSlate(today = currentSlate()) {
   return { date, today, builtAt: new Date().toISOString(), games, upcoming: next.flat().filter(g => g.seasonType === 2),
     players: players.map(({ games: l, research, ...p }) => ({ ...p, guides: anonymous(p.guides), log: l.map(packGame) })),
     picks: { top: top.map(ref), strong: passed.map(ref), pairs, trios },
-    injuries: inj, tracked };
+    injuries: inj, tracked, early: Date.now() < opens(games), coverage };
 }
 
 // A Best Bet stays in Best bets all day at the line it was picked at (p.locked). Prop finder and player pages show the live line instead once it moves.
 // The one exception: any injury listing before the start takes the pick out until the player is cleared.
 export const locked = x => x.tier === 'best' && x.top && !!x.ev;
 export function applyLocks(players, saved, date, games) {
-  const by = new Map(players.map(p => [p.id, p]));
+  const by = new Map(players.map(p => [p.id, p])), open = opens(games);
   for (const x of saved) {
-    const p = x.date === date && locked(x) && by.get(x.id); if (!p || p.gameId !== x.gameId) continue;
+    const p = x.date === date && locked(x) && Date.parse(x.savedAt) >= open && by.get(x.id); if (!p || p.gameId !== x.gameId) continue;
     const m = p.markets[x.cat], g = games.find(g => g.id === x.gameId), pre = g?.state === 'pre' && !(Date.parse(g.start) <= Date.now());
     if (pre ? p.injury : x.pulled) continue;
     const ev = { ...x.ev, cat: x.cat, side: x.side, lean: x.side, line: x.line, price: x.price, verdict: 'best', now: pre && m && m.line !== x.line ? m.line : null };
@@ -149,7 +157,7 @@ export async function track(date, shown, games, history, hurt = new Map()) {
   const t = await load('tracked', []), of = new Map(games.map(g => [g.id, g]));
   const pre = new Set(games.filter(g => g.state === 'pre' && Date.parse(g.start) > Date.now()).map(g => g.id));
   const now = x => x.date === date && pre.has(x.gameId), key = x => `${x.id}|${x.cat}|${x.side}`;
-  const before = new Map(t.filter(now).map(x => [key(x), x])), stuck = t.filter(x => now(x) && locked(x)), keep = [...t.filter(x => !now(x)), ...stuck], fixed = new Set(stuck.map(x => x.id + x.cat));
+  const before = new Map(t.filter(now).map(x => [key(x), x])), open = opens(games), stuck = t.filter(x => now(x) && locked(x) && Date.parse(x.savedAt) >= open), keep = [...t.filter(x => !now(x)), ...stuck], fixed = new Set(stuck.map(x => x.id + x.cat));
   for (const { p, ev, top = false } of shown) if (pre.has(p.gameId) && !fixed.has(p.id + ev.cat)) {
     const x = before.get(key({ id: p.id, cat: ev.cat, side: ev.side }));
     const { ev: _, ...was } = x ?? {};

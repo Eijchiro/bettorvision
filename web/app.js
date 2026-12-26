@@ -86,7 +86,7 @@ const pages = {
     <div class="show" aria-live="polite">${open ? showdown(G.get(open)) : ''}</div>` : empty('No NBA games today', 'Check the schedule for the next game day.')}</div></section>
     <section class="reel" aria-labelledby="h-best"><div class="reel-head"><h2 id="h-best">Best bets</h2>
       ${tonight(picks)}<div class="actions">${picks.length ? '<a class="btn cta" href="#best">See why</a>' : '<a class="btn cta" href="#finder">Open Prop finder</a>'}<span class="pan" hidden><button class="btn round" data-pan="-1" aria-label="Previous picks">${icon('prev')}</button><button class="btn round" data-pan="1" aria-label="More picks">${icon('next')}</button><button class="btn round" data-pause aria-pressed="${paused}" aria-label="Pause moving picks">${icon(paused ? 'play' : 'pause')}</button></span></div></div>
-    ${picks.length ? `<div class="belt"><div class="track">${picks.map(x => snap(x)).join('')}</div></div>` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}</section>
+    ${picks.length ? `<div class="belt"><div class="track">${picks.map(x => snap(x)).join('')}</div></div>` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}<div class="page tight">${covered()}</div></section>
     <div class="page">${foot()}</div></div>`;
   },
   games() {
@@ -120,7 +120,7 @@ const pages = {
   },
   best() {
     const l = topPicks(), b = S.tracked.best, real = l.some(x => x.ev.verdict === 'best');
-    return page('Best bets', dlong(S.date), `${l.length ? `${real ? '' : `<p class="muted">Nothing earned Best Bet, so these are the strongest we found.</p>`}${l.map(bestCard).join('')}` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}
+    return page('Best bets', dlong(S.date), `${covered()}${l.length ? `${real ? '' : `<p class="muted">Nothing earned Best Bet, so these are the strongest we found.</p>`}${l.map(bestCard).join('')}` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}
     <section class="card"><div class="row-head"><h2>Best bets record</h2><span class="small muted">Since ${dshort(S.tracked.since)}</span></div><p class="rec">${tally(b)}${b.open ? `<span class="muted">${b.open} waiting</span>` : ''}</p>${b.picks.length ? `<div class="scroll" tabindex="0"><table><thead><tr><th>Date</th><th class="l">Player</th><th class="l">Pick</th><th>Got</th><th>Result</th></tr></thead><tbody>${b.picks.map(x => `<tr><td>${dshort(x.date)}</td><td class="l">${esc(x.name)}</td><td class="l">${bet(x, 1)}</td><td>${x.result ?? '–'}</td><td><span class="tag ${x.void ? 'none' : x.win ? 'strong' : 'avoid'}">${x.void ? 'Void' : x.win ? 'Won' : 'Lost'}</span></td></tr>${x.why ? `<tr class="whyrow"><td class="l" colspan="5">${esc(x.why.join(' '))}</td></tr>` : ''}`).join('')}</tbody></table></div>` : ''}</section>`);
   },
   finder() {
@@ -207,6 +207,12 @@ function choose(id) {
 }
 /* ---------- home: the pick reel ---------- */
 // Best first, then Strong, then Consider, one per player. Each card keeps its real rating.
+// What the latest check covered. Before the big check (3 hours before the first game) the list can still change.
+const covered = () => {
+  const c = S.coverage; if (!c || !S.games.some(g => g.state === 'pre')) return '';
+  const first = Math.min(...S.games.map(g => Date.parse(g.start)));
+  return `<p class="muted covered">${S.early ? `Early look. The full check is at ${new Date(first - 3 * 36e5).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, and this list can change until then. ` : ''}Checked ${c.games} ${c.games === 1 ? 'game' : 'games'}, ${c.players} players and ${c.props} props.${c.waiting.length ? ` No lines yet for ${c.waiting.map(esc).join(', ')}.` : ''}${c.unplaced ? ` ${c.unplaced} ${c.unplaced === 1 ? 'player' : 'players'} with lines could not be rated.` : ''}</p>`;
+};
 const topPick = r => ({ p: P.get(r.id), ev: P.get(r.id).locked?.[r.cat] ?? P.get(r.id).props[r.cat] });
 const topPicks = () => [...S.picks.top.map(topPick), ...posted()];
 function snap({ p, ev, got }, copy) {
