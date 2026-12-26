@@ -570,14 +570,17 @@ addEventListener('hashchange', () => { if (location.hash === '#main') return mai
 const KEYS = ['id', 'date', 'opp', 'home', 'st', 'min', 'pts', 'reb', 'ast', 'tpm', 'tpa', 'fga', 'fta', 'margin', 'stl', 'blk', 'team'];
 async function boot(first) {
   try {
-    const r = await fetch('slate.json'); if (!r.ok) throw new Error(r.status);
+    const r = await fetch(`slate.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
     const d = await r.json();
+    // New code went live: load it, once per version so a slow server copy can never cause a loop.
+    const mine = document.documentElement.dataset.v;
+    if (mine && d.version && d.version !== mine && store.get('reloaded', '') !== d.version) { store.set('reloaded', d.version); location.reload(); return; }
     if (!first && d.builtAt === S.builtAt) return;
     for (const p of d.players) p.log = p.log.map(a => Object.fromEntries(KEYS.map((k, i) => [k, a[i]])));
     S = d; P = new Map(d.players.map(p => [p.id, p])); G = new Map(d.games.map(g => [g.id, g]));
     legs = legs.filter(k => { const [i, c] = k.split(':'); return P.get(i)?.props[c]; });
-    if (first || !main.contains(document.activeElement) || document.activeElement === main) render(!first);
+    if (first || !(D || document.activeElement?.matches('main input, main select'))) render(!first); // wait while someone is typing or has a chart open
   } catch (e) { console.error(e); if (first) main.innerHTML = `<div class="page">${empty("Today's data could not be loaded", 'The free sources may be down. Refresh in a minute to try again.')}</div>`; }
 }
 await boot(true);
-if (!S?.snapshot) setInterval(() => boot(!S), 5 * 60e3);
+if (!S?.snapshot) { setInterval(() => boot(!S), 2 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) boot(!S); }); }
