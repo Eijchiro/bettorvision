@@ -30,3 +30,10 @@ test('parlays: a day is never empty when there are lines, and the fallback is ma
   const up = await go({ pool: [mk('1', 'a', 'best', .6), mk('2', 'b', 'strong', .6)] }); assert.equal(up.today.length, 2, 'a real one is still added later');
   assert.deepEqual(fallback(spare.slice(0, 2)).map(x => x.p.id), ['8', '7'], 'one game on the slate'); assert.equal(fallback([]), null);
 });
+test('your own parlay: Strong, Good, Consider, Bad or Avoid', async () => {
+  const { rateParlay, takeSide } = await import('../shared/engine.js'), at = (...l) => rateParlay(l)?.level ?? null, A = mk('1', 'a', 'best', .6), B = mk('2', 'b', 'strong', .6), L = mk('3', 'c', 'consider', .55), M = mk('4', 'd', 'consider', .55), Z = mk('5', 'd', 'none', .5), X = mk('6', 'd', 'avoid', .5), C = mk('9', 'c', 'strong', .6), D = mk('8', 'd', 'strong', .6);
+  assert.deepEqual([at(A), at(A, B), at(A, B, C), at(A, L), at(L, M), at(A, L, M), at(A, Z), at(A, X), at(A, B, C, D)], [null, 'strong', 'strong', 'good', 'consider', 'consider', 'bad', 'avoid', 'bad']);
+  assert.equal(at(A, mk('7', 'a', 'strong', .6)), 'good', 'same game'); assert.equal(at(A, { ...A, ev: { ...A.ev, cat: 'PTS' } }), 'bad', 'same player');
+  const hurt = s => ({ ...B, p: { ...B.p, injury: { status: s } } }); assert.deepEqual([at(A, hurt('Out')), at(A, hurt('Day-To-Day'))], ['avoid', 'bad']);
+  const e = { lean: 'over', side: 'over', verdict: 'strong', chance: .6, price: -120, line: 1.5 }, u = takeSide(e, 'under', { over: -120, under: 100 }); assert.deepEqual([u.verdict, u.price, Math.round(u.chance * 100)], ['avoid', 100, 40]); assert.equal(takeSide(e).verdict, 'strong'); assert.equal(takeSide({ ...e, side: null, verdict: 'none' }, 'under').side, 'under');
+});

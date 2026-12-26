@@ -64,3 +64,5 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - An absence counts as new unless the player's last 10 games were mostly without that teammate.
 
 - About an hour after the last game is final, the site moves to the next game day (`gameDay`). `server/parlays.js` suggests parlays by chance to hit (Best, Strong, then at most one Lean), keeps them at their lines from the big check on, and grades them in `data/parlays.json`.
+
+- Build your own (Parlay page) takes Over or Under on any open prop. `rateParlay` in `shared/engine.js` starts at Strong and each problem caps it: Good, Consider, Bad or Avoid.

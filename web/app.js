@@ -1,4 +1,4 @@
-import { onePer, consensus, CATS, LINES, grade, PART, VERDICT, evaluate, assess, stat, avg } from './shared/engine.js';
+import { onePer, consensus, CATS, LINES, grade, PART, VERDICT, evaluate, assess, takeSide, rateParlay, SCALE, stat, avg } from './shared/engine.js';
 import { icon } from './art.js';
 
 const $ = (s, r = document) => r.querySelector(s), main = $('#main');
@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => (/^https:\/\//.test(u ?? '') ? esc(u) : '#home');
 const f1 = x => (Math.round(x * 10) / 10).toFixed(1), pct = x => (x * 100).toFixed(1) + '%', price = p => (p > 0 ? '+' : '') + p;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('bv-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('bv-' + k, JSON.stringify(v)); } catch {} } };
-let S, P, G, prefs = store.get('prefs', { tz: 'local', team: '' }), legs = store.get('legs', []), open = null, spot = {}, paused = false, filt = { q: '', cat: '', v: 'plays', game: '', side: '', sort: 'rating', n: 40 }, view = { n: 10, w: 'all' }, day, custom = {};
+let S, P, G, prefs = store.get('prefs', { tz: 'local', team: '' }), legs = store.get('legs', []), open = null, pk = { q: '', game: '', cat: '', n: 10 }, spot = {}, paused = false, filt = { q: '', cat: '', v: 'plays', game: '', side: '', sort: 'rating', n: 40 }, view = { n: 10, w: 'all' }, day, custom = {};
 
 /* ---------- helpers ---------- */
 const tz = () => (prefs.tz === 'et' ? { timeZone: 'America/New_York' } : {});
@@ -152,7 +152,7 @@ const pages = {
     <div class="detail"><div class="stack lead"><section class="card verdict"><div class="tags">${tag(ev.verdict)}${mine != null && mine !== m?.line ? '<span class="tag info">Your line</span>' : ''}</div><p class="call">${ev.verdict === 'avoid' ? `Avoid the ${ev.side}` : ev.side ? bet(ev) : 'No play'}</p><p>${esc(ev.headline)}${p.locked?.[cat] && p.locked[cat].line !== ev.line ? ` <b>Our Best Bet today is ${bet(p.locked[cat])}, picked before the line moved.</b>` : ''}</p>
       <div><label for="line"><b>Line</b></label><div class="stepper"><button class="btn round" data-step="-1" aria-label="Lower line">–</button><input class="num" id="line" inputmode="decimal" value="${line ?? ''}" placeholder="–"><button class="btn round" data-step="1" aria-label="Raise line">+</button>${mine != null && m ? '<button class="btn" data-reset>Reset</button>' : ''}</div><p class="small muted" style="margin-top:8px">${m ? `Listed: ${m.line}${m.over != null ? `, over ${price(m.over)}` : ''}${m.under != null ? `, under ${price(m.under)}` : ''}. ${esc(m.source)}, checked ${stamp(S.builtAt)}.` : 'No line has been published. Enter the one you see and we will check it.'}${mine != null && mine !== m?.line ? ' Your line has no price, so this assumes a standard −110.' : ''}</p></div>
       ${ev.proj != null ? `<dl class="facts"><div><dt>Projection</dt><dd>${f1(ev.proj)}</dd></div>${ev.h10 != null ? `<div><dt>${ev.lean === 'over' ? 'Over' : 'Under'}, last ${ev.n10}</dt><dd>${ev.h10} of ${ev.n10}</dd></div><div><dt>This season</dt><dd>${ev.hs} of ${ev.ns}</dd></div>` : ''}</dl>` : ''}
-      ${m ? `<button class="btn main" data-legs="${p.id}:${cat}" data-add>${legs.some(l => l === `${p.id}:${cat}`) ? 'In your parlay' : 'Add to parlay'}</button>` : ''}</section>
+      ${m ? `<button class="btn main" data-legs="${p.id}:${cat}" data-add>${inLegs(p.id, cat) ? 'In your parlay' : 'Add to parlay'}</button>` : ''}</section>
       <section class="card"><details open><summary>${['best', 'strong', 'consider'].includes(ev.verdict) ? 'Why we like it' : 'What supports it'}</summary><div>${ev.pros.length ? li(ev.pros, 'g', 'ok') : '<p class="muted">Nothing stands out.</p>'}</div></details><details open><summary>Risks to consider</summary><div>${ev.cons.length ? li(ev.cons, 'b', 'no') : '<p class="muted">Nothing specific beyond normal game-to-game swings.</p>'}</div></details><details><summary>What could change this</summary><div>${li(change, 'w', 'clock')}</div></details></section>
 </div>
     <div class="stack">
@@ -168,15 +168,13 @@ const pages = {
       </section></div></div>${foot()}</div>`;
   },
   parlay() {
-    const l = legs.map(k => k.split(':')).filter(([i, c]) => P.get(i)?.props[c]).map(([id, cat]) => pick({ id, cat })), a = l.length > 1 ? assess(full(l)) : null, sug = S.picks.strong.map(pick).filter(x => !l.some(y => y.p.id === x.p.id)).slice(0, 6);
+    const l = legs.map(legOf).filter(Boolean);
     const R = S.parlays ?? { today: [], doubles: { won: 0, lost: 0, open: 0 }, triples: { won: 0, lost: 0, open: 0 }, past: [] };
     const combo = x => { const live = x.legs.some(g => G.get(g.gameId)?.state !== 'pre'), f = assess(x.legs.map(g => ({ p: P.get(g.id) ?? { ...g, opp: { abbr: g.opp } }, ev: { ...g, verdict: g.tier } }))), done = x.win != null || x.void;
-      return `<div class="card combo"><div class="row-head"><h3>${x.legs.length}-leg parlay</h3>${done ? how(x) : live ? '<span class="tag none">Started</span>' : x.risky ? '<span class="tag consider">Riskier</span>' : `<span class="tag ${f.verdict}">${f.label}</span>`}</div>${x.risky && !done ? '<p class="small muted">No strong parlay today. This is the best one available, so bet less or skip it.</p>' : ''}${legList(x)}${done || live ? '' : `${f.breakEven ? `<p class="small muted">Must land more than ${pct(f.breakEven)} of the time to pay off at these prices.</p>` : ''}<button class="btn main" data-legs="${x.legs.map(r => r.id + ':' + r.cat).join(',')}">Use this parlay</button>`}</div>`; };
+      return `<div class="card combo"><div class="row-head"><h3>${x.legs.length}-leg parlay</h3>${done ? how(x) : live ? '<span class="tag none">Started</span>' : x.risky ? '<span class="tag consider">Riskier</span>' : `<span class="tag ${f.verdict}">${f.label}</span>`}</div>${x.risky && !done ? '<p class="small muted">No strong parlay today. This is the best one available, so bet less or skip it.</p>' : ''}${legList(x)}${done || live ? '' : `${f.breakEven ? `<p class="small muted">Must land more than ${pct(f.breakEven)} of the time to pay off at these prices.</p>` : ''}<button class="btn main" data-legs="${x.legs.map(r => `${r.id}:${r.cat}:${r.side}`).join(',')}">Use this parlay</button>`}</div>`; };
     const kinds = [['Best doubles', '2 legs. Both must hit.', 2, 'No good double right now'], ['Best triples', '3 legs. All three must hit, so these lose more often.', 3, 'No good triple right now']];
     return page('Parlay', S.early ? `${dlong(S.date)}. Early look, so these can change until the full check.` : '', `${kinds.map(([h, sub, k, none]) => { const l = R.today.filter(x => x.legs.length === k); return `<section class="stack"><div><h2>${h}</h2><p class="muted">${sub}</p></div>${l.length ? `<div class="grid combos">${l.map(combo).join('')}</div>` : empty(...(S.games.some(g => g.state === 'pre') ? [none, 'It takes Best Bet, Strong or Lean picks from different games, with nobody in doubt.'] : ["Today's games have all started", 'New suggestions show up about an hour after the last game.']))}</section>`; }).join('')}
-    <div class="detail"><section class="card"><div class="row-head"><h2>Build your own</h2>${l.length ? '<button class="btn" data-clear>Clear all</button>' : ''}</div>${l.length ? l.map(({ p, ev }) => `<div class="leg">${face(p, 56)}<a href="${href(p, ev.cat)}"><h3>${esc(p.name)}</h3><p class="small">${ev.verdict === 'none' ? `${ev.line} ${CATS[ev.cat].short}` : bet(ev, 1)} <span class="muted">${vs(p)}</span></p>${tag(ev.verdict)}</a><button class="btn round" data-drop="${p.id}:${ev.cat}" aria-label="Remove ${esc(p.name)}">${icon('no')}</button></div>`).join('') : empty('Nothing selected yet', 'Add props from any player.')}</section>
-    <section class="card verdict"><h2>How they fit</h2>${a ? `<div><span class="tag ${a.verdict}">${a.label}</span></div><ul class="li">${a.notes.map(note).join('')}</ul>${be(a)}` : '<p class="muted">Pick at least two props.</p>'}</section></div>
-    ${sug.length ? `<section class="card"><h2>Strong picks you could add</h2>${sug.map(({ p, ev }) => `<div class="leg">${face(p, 56)}<a href="${href(p, ev.cat)}"><h3>${esc(p.name)}</h3><p class="small">${bet(ev, 1)} <span class="muted">${vs(p)}</span></p></a><button class="btn" data-legs="${p.id}:${ev.cat}" data-add>Add</button></div>`).join('')}</section>` : ''}
+    <section class="stack" id="build"><div><h2>Build your own</h2><p class="muted">Tap Over or Under to add a prop.</p></div><div class="build">${myParlay(l)}${picker()}</div></section>
     <section class="card"><div class="row-head"><h2>Parlay history</h2></div><p class="rec"><span class="muted">Doubles</span>${tally(R.doubles)}<span class="muted">Triples</span>${tally(R.triples)}${R.doubles.open + R.triples.open ? `<span class="muted">${R.doubles.open + R.triples.open} waiting</span>` : ''}</p>${byDay(R.past, l => `<div class="grid combos past">${l.map(x => `<div class="combo"><div class="row-head"><h3>${x.legs.length}-leg parlay</h3>${how(x)}</div>${legList(x)}</div>`).join('')}</div>`) || '<p class="muted">Finished parlays will be listed here with a hit or miss for each leg.</p>'}</section>`);
   },
   preferences() {
@@ -261,6 +259,27 @@ const key = () => `<div class="key">${Object.entries(MEANS).map(([v, m]) => `<sp
 const how = x => `<span class="tag ${x.void ? 'none' : x.win ? 'strong' : 'avoid'}">${x.void ? 'Void' : x.win ? 'Won' : 'Lost'}</span>`;
 const byDay = (l, body) => [...new Set(l.map(x => x.date))].map((d, i) => { const day = l.filter(x => x.date === d), n = day.filter(x => x.win != null); return `<details${i ? '' : ' open'}><summary>${dshort(d)}<span class="mono small">${n.filter(x => x.win).length}/${n.length} hit</span></summary>${body(day)}</details>`; }).join('');
 const legList = x => `<ul class="legs">${x.legs.map(g => `<li><span><b>${esc(g.name)}</b> ${bet(g, 1)}<small class="muted">${g.team} ${g.home ? 'vs' : 'at'} ${g.opp}</small></span>${g.win == null && !g.void ? g.tier === 'none' ? `<span class="tag none">${Math.round(g.chance * 100)}%</span>` : tag(g.tier) : `<span class="tag ${g.void ? 'none' : g.win ? 'strong' : 'avoid'}">${g.void ? 'Void' : `${g.win ? 'Hit' : 'Miss'} ${g.result}`}</span>`}</li>`).join('')}</ul>`;
+// Build your own: a leg is "player:prop:side". Without a side it takes the one we lean to.
+const legOf = k => { const [id, cat, side] = k.split(':'), p = P.get(id), e = p?.props[cat]; return e ? { p, k, ev: takeSide(e, side, p.markets[cat]) } : null; };
+const inLegs = (id, cat, side) => legs.some(k => { const [i, c] = k.split(':'); return i === id && c === cat && (!side || legOf(k)?.ev.side === side); });
+const LEVEL = { strong: 'Strong', good: 'Good', consider: 'Consider', bad: 'Bad', avoid: 'Avoid' };
+const myParlay = l => {
+  const started = l.filter(x => G.get(x.p.gameId)?.state !== 'pre'), a = started.length ? { level: 'avoid', why: [{ t: 'bad', s: `${started.map(x => x.p.name).join(' and ')}: the game has already started.` }] } : rateParlay(full(l));
+  return `<section class="card mine"><div class="row-head"><h3>Your parlay</h3>${l.length ? '<button class="btn" data-clear>Clear all</button>' : ''}</div>
+  <div class="meter" role="img" aria-label="${a ? `Rating: ${LEVEL[a.level]}` : 'Not rated yet'}">${SCALE.map(x => `<span class="${x}${a?.level === x ? ' on' : ''}">${LEVEL[x]}</span>`).join('')}</div>
+  <p class="sr" role="status">${a ? `Your parlay is rated ${LEVEL[a.level]}` : ''}</p>
+  ${a ? `<ul class="li">${a.why.map(note).join('')}</ul>${be(a)}` : `<p class="muted">${l.length ? 'Add one more prop to get a rating.' : 'Pick at least two props to get a rating.'}</p>`}
+  ${l.map(({ p, ev, k }) => `<div class="leg">${face(p, 56)}<a href="${href(p, ev.cat)}"><h3>${esc(p.name)}</h3><p class="small">${bet(ev, 1)} <span class="muted">${vs(p)}</span></p></a><button class="btn round" data-drop="${k}" aria-label="Remove ${esc(p.name)} ${bet(ev, 1)}">${icon('no')}</button></div>`).join('')}</section>`;
+};
+const picker = () => {
+  const q = pk.q.toLowerCase().trim(), rank = { best: 0, strong: 1, consider: 2, none: 3, avoid: 4 }, live = S.games.filter(g => g.state === 'pre');
+  const all = S.players.filter(p => G.get(p.gameId)?.state === 'pre' && (!pk.game || p.gameId === pk.game) && (!q || [p.name, p.team, team(p).full].some(x => x.toLowerCase().includes(q)))).flatMap(p => Object.values(p.props).filter(e => e.line != null && (!pk.cat || e.cat === pk.cat)).map(ev => ({ p, ev }))).sort((a, b) => rank[a.ev.verdict] - rank[b.ev.verdict] || (b.ev.chance ?? 0) - (a.ev.chance ?? 0));
+  const opt = (v, t, now) => `<option value="${v}"${v === now ? ' selected' : ''}>${t}</option>`;
+  const side = (p, ev, d) => { const on = inLegs(p.id, ev.cat, d); return `<button class="chip" data-pick="${p.id}:${ev.cat}:${d}" aria-pressed="${on}" aria-label="${esc(p.name)} ${d} ${ev.line} ${CATS[ev.cat].label}">${d === 'over' ? 'Over' : 'Under'}</button>`; };
+  return `<section class="card picker"><h3>Choose props</h3>${live.length ? `<div class="pfilters"><input id="pq" type="search" placeholder="Search player or team" aria-label="Search player or team" value="${esc(pk.q)}"><select id="pgame" aria-label="Game">${opt('', 'All games', pk.game)}${live.map(g => opt(g.id, `${g.away.abbr} @ ${g.home.abbr}`, pk.game)).join('')}</select><select id="pcat" aria-label="Prop">${opt('', 'All props', pk.cat)}${Object.keys(CATS).map(c => opt(c, CATS[c].label, pk.cat)).join('')}</select></div>
+  ${all.slice(0, pk.n).map(({ p, ev }) => `<div class="leg prow">${face(p, 56)}<a href="${href(p, ev.cat)}"><h3>${esc(p.name)}</h3><p class="small"><b>${ev.line} ${CATS[ev.cat].short}</b> <span class="muted">${vs(p)}</span></p><span class="tag ${ev.verdict}">${call(ev)}</span></a><div class="ou">${side(p, ev, 'over')}${side(p, ev, 'under')}</div></div>`).join('') || empty('No props match', 'Try another player, game or prop.')}
+  ${all.length > pk.n ? '<button class="btn" data-pmore>Show more</button>' : ''}` : empty("Today's games have all started", 'You can build a parlay again when the next games open.')}</section>`;
+};
 const tally = t => `<b class="mono">${t.won}–${t.lost}</b>`;
 const RANK = { best: 0, strong: 1, consider: 2, avoid: 3, none: 4 }, calm = matchMedia('(prefers-reduced-motion:reduce)'), mod = (a, n) => ((a % n) + n) % n;
 // Both teams in turn, busiest players first.
@@ -517,13 +536,18 @@ main.addEventListener('click', e => {
   else if ('cat' in d) { filt.cat = d.cat; filt.n = 40; render(1); focusBack(`[data-cat="${d.cat}"]`); }
   else if ('more' in d) { filt.n += 40; render(1); }
   else if (d.legs) {
-    if ('add' in d) { if (legs.includes(d.legs)) return void (location.hash = 'parlay'); const [id] = d.legs.split(':'); legs = [...legs.filter(l => !l.startsWith(id + ':')), d.legs]; toast('Added to your parlay'); store.set('legs', legs); render(1); }
+    if ('add' in d) { const [id, cat] = d.legs.split(':'); if (inLegs(id, cat)) return void (location.hash = 'parlay'); legs = [...legs.filter(l => !l.startsWith(id + ':')), d.legs]; toast('Added to your parlay'); store.set('legs', legs); render(1); }
     else { legs = d.legs.split(','); store.set('legs', legs); toast('Added to your parlay'); if (location.hash === '#parlay') render(1); else location.hash = 'parlay'; }
-  } else if (d.drop) { legs = legs.filter(l => l !== d.drop); store.set('legs', legs); render(1); }
+  } else if (d.pick) {
+    const [id, cat, side] = d.pick.split(':'), had = inLegs(id, cat, side); legs = legs.filter(k => !k.startsWith(`${id}:${cat}:`) && k !== `${id}:${cat}`); if (!had) legs = [...legs, d.pick];
+    const spotOf = () => $(`[data-pick="${d.pick}"]`), y = spotOf().getBoundingClientRect().top;
+    store.set('legs', legs); render(1); const b = spotOf(); if (b) { scrollBy({ top: b.getBoundingClientRect().top - y, behavior: 'instant' }); b.focus({ preventScroll: true }); } const on = $('.meter .on'); if (on) toast(`Your parlay: ${on.textContent}`); // the list stays put while the parlay above it grows
+  } else if ('pmore' in d) { pk.n += 10; render(1); } else if (d.drop) { legs = legs.filter(l => l !== d.drop); store.set('legs', legs); render(1); }
   else if ('clear' in d) { legs = []; store.set('legs', legs); render(1); }
   else if (d.step || 'reset' in d) { const [, id, cat] = location.hash.split('-'), k = id + cat, base = custom[k] ?? P.get(id).markets[cat]?.line ?? Math.floor(avg(P.get(id).log.slice(0, 10).map(x => stat(x, cat)))) - .5; if (d.step) custom[k] = Math.max(.5, base + +d.step); else delete custom[k]; render(1); focusBack(d.step ? `[data-step="${d.step}"]` : '#line'); }
 });
 main.addEventListener('change', e => {
+  if (e.target.id === 'pgame' || e.target.id === 'pcat') { const id = e.target.id; pk[id === 'pgame' ? 'game' : 'cat'] = e.target.value; pk.n = 10; render(1); $('#' + id)?.focus({ preventScroll: true }); return; }
   const { id, value: v } = e.target;
   if (id === 'line') { const [, pid, cat] = location.hash.split('-'), n = parseFloat(v.replace(',', '.')); if (n > 0 && n < 100) custom[pid + cat] = n; else delete custom[pid + cat]; render(1); }
   else if (id === 'p-tz' || id === 'p-team') { prefs[id.slice(2)] = v; store.set('prefs', prefs); render(1); toast('Saved'); }
@@ -532,7 +556,7 @@ main.addEventListener('change', e => {
 const find = q => { filt = { ...filt, q, cat: '', v: '', game: '', side: '', n: 40 }; if (location.hash === '#finder') render(); else location.hash = 'finder'; };
 main.addEventListener('submit', e => { e.preventDefault(); find($('#q').value); });
 $('#top-search').addEventListener('submit', e => { e.preventDefault(); find($('#hq').value); $('#hq').value = ''; });
-main.addEventListener('input', e => { if (e.target.id === 'q' && location.hash === '#finder') { filt.q = e.target.value; filt.n = 40; render(1); const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } });
+main.addEventListener('input', e => { if (e.target.id === 'pq') { pk.q = e.target.value; pk.n = 10; render(1); const q = $('#pq'); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); return; } if (e.target.id === 'q' && location.hash === '#finder') { filt.q = e.target.value; filt.n = 40; render(1); const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } });
 addEventListener('hashchange', () => { if (location.hash === '#main') return main.focus(); render(); main.focus({ preventScroll: true }); });
 
 const KEYS = ['id', 'date', 'opp', 'home', 'st', 'min', 'pts', 'reb', 'ast', 'tpm', 'tpa', 'fga', 'fta', 'margin', 'stl', 'blk', 'team'];

@@ -245,3 +245,30 @@ export function assess(legs) {
   const dec = priced ? legs.reduce((x, l) => x * decimal(l.ev.price), 1) : null;
   return { verdict: ['not', 'consider', 'qualified'][level], label: ['Not recommended', 'Some risk', 'Good fit'][level], notes, breakEven: dec ? 1 / dec : null };
 }
+
+// One prop as the user picked it. Our rating is for the side we lean to, so the other side is rated down: Avoid when it goes against a Strong or Best pick.
+export function takeSide(ev, side, market) {
+  const lean = ev.lean ?? ev.side ?? 'over', want = side ?? ev.side ?? lean, price = market?.[want] ?? (want === lean ? ev.price : null) ?? null, chance = ev.chance == null ? null : want === lean ? ev.chance : 1 - ev.chance;
+  const verdict = ev.verdict === 'avoid' ? (want === ev.side ? 'avoid' : 'none') : want === lean ? ev.verdict : passes(ev.verdict) ? 'avoid' : 'none';
+  return { ...ev, side: want, price, chance, verdict };
+}
+// The user's own parlay: Strong, Good, Consider, Bad or Avoid. It starts at Strong and each problem caps it.
+export const SCALE = ['avoid', 'bad', 'consider', 'good', 'strong'];
+export function rateParlay(legs) {
+  if (legs.length < 2) return null;
+  let at = 4; const why = [], cap = (to, t, s) => { at = Math.min(at, SCALE.indexOf(to)); why.push({ t, s }); }, name = l => l.p.name, list = l => [...new Set(l.map(name))].join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const of = v => legs.filter(l => v.includes(l.ev.verdict)), avoid = of(['avoid']), none = of(['none']), leans = of(['consider']), good = of(['best', 'strong']);
+  const out = legs.filter(l => /out|doubt/i.test(l.p.injury?.status ?? '')), sick = legs.filter(l => l.p.injury && !out.includes(l));
+  if (out.length) cap('avoid', 'bad', `${list(out)} may not play (${out[0].p.injury.status}).`);
+  if (avoid.length) cap('avoid', 'bad', `${list(avoid)}: our numbers point the other way.`);
+  if (none.length) cap('bad', 'bad', `${list(none)}: we found no good reason for this pick.`);
+  if (sick.length) cap('bad', 'bad', `${list(sick)} ${sick.length > 1 ? 'are' : 'is'} on the injury report.`);
+  if (leans.length > 1) cap('consider', 'warn', `${list(leans)} are only Leans.`); else if (leans.length) cap('good', 'warn', `${list(leans)} is only a Lean.`);
+  if (legs.length > 5) cap('avoid', 'bad', `${legs.length} legs is too many. One miss loses it all.`); else if (legs.length > 3) cap('bad', 'bad', `${legs.length} legs is a long shot. One miss loses it all.`);
+  const fit = assess(legs.map(l => ({ ...l, ev: { ...l.ev, verdict: 'strong' } }))), clash = fit.notes.filter(n => n.t === 'bad'), shared = fit.notes.filter(n => n.t === 'warn' && !/^Three legs/.test(n.s));
+  for (const n of clash) cap('bad', 'bad', n.s);
+  for (const n of shared) cap('good', 'warn', n.s);
+  if (good.length) why.unshift({ t: 'ok', s: `${list(good)}: rated Strong or better.` });
+  if (!clash.length && !shared.length) why.push({ t: 'ok', s: 'Every pick is from a different game.' });
+  return { level: SCALE[at], why, breakEven: fit.breakEven };
+}
