@@ -34,10 +34,13 @@ export async function send(text, token, channel) {
   const r = await fetch('https://slack.com/api/chat.postMessage', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ channel, text }), signal: AbortSignal.timeout(15000) });
   const j = await r.json(); if (!j.ok) throw new Error(`Slack said: ${j.error}`);
 }
-// A full check runs from 3 hours before the first game until every pick is graded, on a new day, and every hour otherwise.
+// The user's schedule: every hour, a big check 3 hours before the first game, one an hour before every game, and one when the last game ends.
+const HOUR = 36e5;
 export function due(meta, today, now = Date.now()) {
-  if (!meta || meta.today !== today || now - Date.parse(meta.builtAt) > 55 * 60e3) return true;
-  if (meta.ungraded > 0) return true; // the day changed but a result is still missing
-  const started = meta.starts.length && now >= Math.min(...meta.starts.map(s => Date.parse(s))) - LEAD;
-  return !!started && (!meta.allFinal || meta.open > 0);
+  if (!meta || meta.today !== today) return true;
+  const last = Date.parse(meta.builtAt), starts = meta.starts.map(s => Date.parse(s));
+  if (now - last > HOUR - 5 * 60e3) return true;
+  return starts.length > 0 && [Math.min(...starts) - LEAD, ...starts.map(s => s - HOUR)].some(t => last < t && now >= t);
 }
+// Late enough that the day's last game could be over, so it is worth asking for the scores.
+export const mayBeOver = (meta, now = Date.now()) => !meta.allFinal && meta.starts.length > 0 && now >= Math.max(...meta.starts.map(s => Date.parse(s))) + 1.75 * HOUR;

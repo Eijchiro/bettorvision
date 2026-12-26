@@ -15,7 +15,7 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 
 ## Automatic checks
 
-`.github/workflows/check.yml` runs `scripts/publish.js` about every 5 minutes: from 3 hours before the first game until every pick is graded, and every hour otherwise. Best Bets are an early look until the big check 3 hours before the first game; that check asks every source again and locks the list. It rebuilds the site (GitHub Pages) and posts Slack alerts (`server/alerts.js`) when the secret `SLACK_BOT_TOKEN` is set. Picks and results are kept on the `record` branch. Raw outside picks are never committed.
+`.github/workflows/check.yml` looks at the clock every 15 minutes, and `due` in `server/alerts.js` decides whether to check: every hour, 3 hours before the first game, 1 hour before every game, and when the last game ends. Best Bets are an early look until the big check 3 hours before the first game; that check asks every source again and locks the list. It rebuilds the site (GitHub Pages) and posts Slack alerts (`server/alerts.js`) when the secret `SLACK_BOT_TOKEN` is set. Picks and results are kept on the `record` branch. Raw outside picks are never committed.
 
 ## Where things are
 
