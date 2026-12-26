@@ -1,4 +1,5 @@
 // Assembles everything the site shows for one NBA date.
+import { settle, trackParlays } from './parlays.js';
 import { scoreboard, injuries, propLines, rosterBios, currentSlate, addDays } from './espn.js';
 import { coversPicks, norm, losing } from './covers.js';
 import { outsideGuides, guidesFor } from './guides.js';
@@ -19,9 +20,14 @@ const attempt = async (name, sources, fn, fallback) => {
 
 // The record starts on the day this site went live. Nothing before it is counted.
 export const START = '2026-12-24';
-// On a day without games, show the next day that has them.
+// Once every game is final, results stay up for about an hour, then the next game day takes over. On a day without games, show the next day that has them.
+export const SWAP = 55 * 60e3;
+export const swapDue = (done, today, now = Date.now()) => done?.date === today && now - done.at >= SWAP;
 async function gameDay(today) {
-  const first = await scoreboard(today); if (first.length) return [today, first];
+  const first = await scoreboard(today), over = first.length > 0 && first.every(g => g.state === 'post');
+  let done = await load('finished', null);
+  if (over && done?.date !== today) await save('finished', done = { date: today, at: Date.now() });
+  if (first.length && !(over && swapDue(done, today))) return [today, first];
   for (let n = 1; n <= 7; n++) { const d = addDays(today, n), g = await scoreboard(d).catch(() => []); if (g.length) return [d, g]; }
   return [today, first];
 }
@@ -106,33 +112,23 @@ export async function buildSlate(today = currentSlate()) {
   const bestOf = v => players.map(p => ({ p, ev: Object.values(p.props).filter(e => e.verdict === v).sort((a, b) => b.edge - a.edge)[0] })).filter(x => x.ev).sort((a, b) => b.ev.edge - a.ev.edge);
   const best = bestOf('best').filter(open), inBest = new Set(best.map(x => x.p.id));
   const strong = bestOf('strong').filter(x => open(x) && !inBest.has(x.p.id)), passed = [...best, ...strong], inStrong = new Set(passed.map(x => x.p.id));
-  const combos = (k, pool_) => {
-    const out = [], used = new Set();
-    const rec = (start, pick) => {
-      if (pick.length === k) { const a = assess(pick); if (a.verdict === 'qualified') out.push({ pick, a, score: pick.reduce((s, x) => s + x.ev.edge + (x.ev.verdict === 'best' ? .03 : 0), 0) }); return; }
-      for (let i = start; i < pool_.length; i++) rec(i + 1, [...pick, pool_[i]]);
-    };
-    rec(0, []);
-    return out.sort((x, y) => y.score - x.score).filter(c => { if (c.pick.some(x => used.has(x.p.id))) return false; c.pick.forEach(x => used.add(x.p.id)); return true; });
-  };
   // Best bets: every open prop rated Best, the same ones Prop finder shows, likeliest first. If nothing reaches it, the strongest Strong picks (three at most). Never a Lean.
   const kept = (await load('tracked', [])).filter(x => x.date === date && x.top && !x.pulled && begun(x.gameId));
   const held = players.flatMap(p => Object.values(p.locked ?? {}).map(ev => ({ p, ev }))).filter(open), isHeld = x => held.some(h => h.p.id === x.p.id && h.ev.cat === x.ev.cat);
   const top = held.length || best.length || kept.some(x => x.tier === 'best') ? [...held, ...rated.filter(x => x.ev.verdict === 'best' && open(x) && !isHeld(x) && !kept.some(k => k.id === x.p.id && k.cat === x.ev.cat))].sort((a, b) => (b.ev.chance ?? 0) - (a.ev.chance ?? 0)) : strong.slice(0, Math.max(0, 3 - kept.length));
   const ref = x => ({ id: x.p.id, cat: x.ev.cat });
-  // Parlays use today's live lines, Best Bets first, then Strong. Every leg is healthy, in a different game, with no regular teammate in doubt.
-  const legs = passed.filter(x => !x.p.injury && !x.p.questionable.length).slice(0, 12);
-  const pairs = combos(2, legs).slice(0, 3).map(c => c.pick.map(ref));
-  const trios = combos(3, legs).slice(0, 2).map(c => c.pick.map(ref));
+  // Parlay legs: Best Bets, then Strong, then the likeliest Leans. Every leg is healthy, with no regular teammate in doubt.
+  const fit = x => !x.p.injury && !x.p.questionable.length, legs = [...passed.filter(fit).slice(0, 12), ...bestOf('consider').filter(x => open(x) && fit(x) && !inStrong.has(x.p.id)).slice(0, 6)];
 
   const isTop = new Set(top.map(x => x.p.id + x.ev.cat));
   const hurt = new Map(players.filter(p => p.injury).map(p => [p.id, p.injury.status]));
   const tracked = await track(date, rated.map(x => ({ ...x, top: isTop.has(x.p.id + x.ev.cat) })), games, history, hurt);
+  const parlays = await trackParlays({ date, games, pool: legs, spare: players.flatMap(p => Object.values(p.props).filter(e => e.verdict !== 'avoid' && e.side && e.chance != null).map(ev => ({ p, ev }))).filter(x => open(x) && fit(x)), history, hurt, open: opens(games) });
   if (!process.env.HOSTED) await logOutside(date, players, games, history, START).catch(e => console.error('outside log', e.message));
   return { date, today, builtAt: new Date().toISOString(), games, upcoming: next.flat().filter(g => g.seasonType === 2),
     players: players.map(({ games: l, research, ...p }) => ({ ...p, guides: anonymous(p.guides), log: l.map(packGame) })),
-    picks: { top: top.map(ref), strong: passed.map(ref), pairs, trios },
-    injuries: inj, tracked, early: Date.now() < opens(games), coverage };
+    picks: { top: top.map(ref), strong: passed.map(ref) },
+    injuries: inj, tracked, parlays, early: Date.now() < opens(games), coverage };
 }
 
 // A Best Bet stays in Best bets all day at the line it was picked at (p.locked). Prop finder and player pages show the live line instead once it moves.
@@ -169,17 +165,11 @@ export async function track(date, shown, games, history, hurt = new Map()) {
     if (x.ev && x.top) x.warned = (x.ev.checks ?? []).filter(c => !c.ok).map(c => c.note);
     if (x.date !== date) delete x.ev; // the full reasoning is only needed on the day
     if (x.win != null || x.void || x.pulled) continue; // pulled before the start: not a bet, so not in the record
-    if (x.date === date && /postpon|cancel/i.test(of.get(x.gameId)?.status ?? '')) { x.void = true; continue; }
-    const g = history.games[x.gameId]; if (!g) continue;
-    const r = Object.values(g.teams).flatMap(b => b.rows).find(r => r[0] === x.id);
-    if (!r) { x.void = true; continue; }
-    x.result = stat({ pts: r[3], reb: r[4], ast: r[5], tpm: r[6] }, x.cat);
-    const how = grade(x.result, x.line, x.side);
-    if (how === 'push') x.void = true; else x.win = how === 'hit';
+    settle(x, date, of, history);
     if (x.top && x.win === false) x.why = lossReview(x, history);
   }
   await save('tracked', keep);
   const live = keep.filter(x => x.date >= START && !x.pulled), sum = l => { const g = l.filter(x => x.win != null), won = g.filter(x => x.win).length; return { won, lost: g.length - won, open: l.filter(x => x.win == null && !x.void).length }; };
-  const isBest = x => x.top && x.tier !== 'consider', tops = live.filter(isBest), rest = live.filter(x => !isBest(x)), slim = l => l.filter(x => x.win != null || x.void).slice(-30).reverse().map(({ ev, ...x }) => x);
+  const isBest = x => x.top && x.tier !== 'consider', tops = live.filter(isBest), rest = live.filter(x => !isBest(x)), slim = l => l.filter(x => x.win != null || x.void).slice(-200).reverse().map(({ ev, ...x }) => x);
   return { since: START, best: { ...sum(tops), picks: slim(tops) }, finder: { all: sum(live.filter(x => x.tier === 'best')), best: sum(rest.filter(x => x.tier === 'best')), strong: sum(rest.filter(x => x.tier === 'strong')), consider: sum(rest.filter(x => x.tier === 'consider')) }, tonight: keep.filter(x => x.date === date && x.top) };
 }
