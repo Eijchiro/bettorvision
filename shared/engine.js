@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .52, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -162,6 +162,8 @@ export function evaluate(p, cat, market, rules = RULES) {
     ['Still hitting in the last 5', F.lift || !!change || h5 >= Math.min(rules.bestLast5, l10.length), F.lift ? 'Judged on games with the same lineup as tonight' : change ?? `${h5} of the last 5`],
     // Also from December 26: players whose last 3 games were already under 92% of their usual minutes had a big minutes drop 21% of the time (12% overall), and their overs hit 44% (55% otherwise).
     ['Minutes are not dropping', !falling, `${f1(last3)} minutes over the last 3 games, ${f1(am)} over the last ${l10.length}`],
+    // On 43 nights: 8 of 10 with a chance under 52% hit 49%, but 9 or 10 of 10 still hit 61% there, so a streak that strong is exempt (the user's idea).
+    ['Better than a coin flip', chance >= rules.bestChance || h10 >= 9, chance >= rules.bestChance ? `${Math.round(chance * 100)}% chance` : `${Math.round(chance * 100)}% chance${h10 >= 9 ? `, allowed because it hit ${h10} of the last ${l10.length}` : ''}`],
     ['Passes nearly every check', failed <= 1, failed ? `${failed} missed, 1 allowed` : 'All passed'],
     ['Backed by an outside pick, none against', yes > 0 && !no, yes + no ? `${yes} agree, ${no} disagree` : 'No outside pick on this prop'],
     ['Our projection agrees', gap > 0, checks.find(c => c.label === 'Our projection agrees').note],
