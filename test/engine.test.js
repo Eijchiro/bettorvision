@@ -252,13 +252,16 @@ test('dropping minutes block even 9 of 10', () => {
   const e = evaluate(player({ games: hits(9).map((x, i) => (i < 3 ? { ...x, min: 27 } : x)), guides: backed('over', 16.5) }), 'PTS', mk(16.5, -130, 110));
   assert.equal(e.h10, 9); assert.notEqual(e.verdict, 'best');
 });
-test('3 of 5 counts when the 3 newest hit right after a change', () => {
+test('3 of 5 counts when the 3 newest all hit, with or without a known change', () => {
   const g = games(20, i => (i === 3 || i === 4 ? 14 : 20)), last = o => evaluate(player({ games: g, guides: backed('over', 16.5), ...o }), 'PTS', mk(16.5)).bestChecks.find(c => c.label === 'Still hitting in the last 5');
-  assert.equal(last({}).ok, false);
-  const mate = ids => ({ absences: [{ id: '9', name: 'Star', ids }] });
-  assert.equal(last(mate(['g0', 'g1', 'g2'])).ok, true); assert.match(last(mate(['g0', 'g1', 'g2'])).note, /since Star went out/);
-  assert.equal(last(mate(['g0', 'g1', 'g2', 'g3', 'g4', 'g5'])).ok, false, 'out long before, so nothing changed');
-  assert.equal(last({ games: g.map((x, i) => (i < 3 ? { ...x, min: 37 } : x)) }).ok, true);
+  assert.equal(last({}).ok, true); assert.match(last({}).note, /3 newest all hit/); assert.equal(last({ games: games(20, i => (i === 1 || i === 3 ? 14 : 20)) }).ok, false, 'a miss among the 3 newest');
+  assert.match(last({ absences: [{ id: '9', name: 'Star', ids: ['g0', 'g1', 'g2'] }] }).note, /since Star went out/);
+});
+test('7 of 10 can be Best only when the 3 newest hit and the odds or a change back it', () => {
+  const f = (miss, m, o = {}) => evaluate(player({ games: games(20, i => (miss.includes(i) ? 14 : 24)), guides: backed('over', 16.5), ...o }), 'PTS', m), often = e => e.bestChecks.find(c => c.label === 'Hits often enough').ok, high = mk(16.5, -170, 140), even = mk(16.5);
+  assert.equal(f([3, 6, 8], high).h10, 7); assert.equal(often(f([3, 6, 8], high)), true); assert.equal(f([3, 6, 8], high).verdict, 'best');
+  assert.equal(often(f([3, 6, 8], even)), false, 'even odds'); assert.equal(often(f([1, 6, 8], high)), false, 'one of the 3 newest missed'); assert.equal(often(f([3, 6, 8, 9], high)), false, '6 of 10');
+  assert.equal(often(f([3, 4, 8], even, { absences: [{ id: '9', name: 'Star', ids: ['g0', 'g1', 'g2'] }] })), true, 'a teammate went out');
 });
 
 test('one Best Bet per player, a second only for 9 and 8 of 10, and locked picks come first', async () => {

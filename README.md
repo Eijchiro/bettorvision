@@ -75,4 +75,5 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - Teammate newly out or in doubt: the pick's record in this season's games without them is checked. 3+ games at 70%+ clears the warning, under 50% blocks Best, anything else shows the record in the warning.
 - Playing time: under 24 minutes only blocks overs. Minutes that vary for no clear reason are ignored. After a trade, minutes use the new team's games, and Best needs 3+ of them with at least half hitting.
 - Outside pages rotate which players they list. A projection counts for three hours after it was last listed, so a rotating list or a failed page does not flip ratings.
+- Last 5: at least 4 hits, or 3 when they are the 3 newest. 7 of 10 is enough for Best when the 3 newest hit and either the sportsbook's fair chance is 58%+ (41 of 58 on past nights) or something changed (a teammate went out, minutes moved).
 - `stars`: the day's likeliest Best Bet, and any at 9+ of 10 with a 58%+ chance.

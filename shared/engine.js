@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .52, softChance: .55, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .52, bookChance: .58, softChance: .55, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -152,6 +152,8 @@ export function evaluate(p, cat, market, rules = RULES) {
   // The user's exception to the last-5 rule: 3 of 5 is fine when the 3 newest all hit and something changed right before them,
   // either a teammate who is out tonight went out or the minutes moved this side's way. Too rare to test (a handful of cases in 43 nights).
   const a3 = g.slice(0, 3), b3 = g.slice(3, 8), fresh = h5 === 3 && hit(a3) === 3 && b3.length >= 3, moved = (avg(a3.map(x => x.min)) - avg(b3.map(x => x.min))) * (O ? 1 : -1);
+  // The user's rule, checked on 43 nights: 7 of 10 is enough when the 3 newest games all hit and the sportsbook gives it 58%+ (41 of 58 hit), or something changed for him.
+  const last3hit = hit(a3) === 3, io = implied(base?.over), iu = implied(base?.under), book = base?.over != null && base?.under != null && line === base.line ? (O ? io : iu) / (io + iu) : null;
   const since = !fresh ? null : (p.absences ?? []).find(x => a3.every(q => x.ids?.includes(q.id)) && b3.slice(0, 3).filter(q => !x.ids?.includes(q.id)).length >= 2)?.name;
   const change = since ? `All 3 newest games hit, since ${since} went out` : fresh && moved >= 4 ? `All 3 newest games hit, with ${f1(moved)} ${O ? 'more' : 'fewer'} minutes a game` : null;
   // How this side did in games without a teammate who is newly out or may sit.
@@ -175,10 +177,11 @@ export function evaluate(p, cat, market, rules = RULES) {
       p.injury ? `Listed as ${p.injury.status}` : p.returning ? 'Recently back after missing games' : p.newAbsence?.length ? `${p.newAbsence.map(x => x.name).join(', ')} newly out, which usually means more work` : 'Not on the injury report'],
   ].map(([label, ok, note]) => ({ label, ok, note }));
   const ok = l => checks.find(c => c.label === l).ok, failed = checks.filter(c => !c.ok && c.label !== 'Hit rate').length;
+  const seven = l10.length >= rules.minGames && h10 === 7 && last3hit && (!!change || book >= rules.bookChance);
   const bestChecks = [
-    ['Hits at least 8 of 10', F.tier === 3, F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}`],
+    ['Hits often enough', F.tier === 3 || seven, F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}${seven && F.tier < 3 ? `, allowed: the 3 newest hit and ${change ? 'something changed' : `the odds give it ${Math.round(book * 100)}%`}` : ''}`],
     // Learned from the December 26 misses and checked on 43 nights: streaks that hit in 3 or fewer of the last 5 won 47%, the rest 54%.
-    ['Still hitting in the last 5', F.lift || !!change || h5 >= Math.min(rules.bestLast5, l10.length), F.lift ? 'Judged on games with the same lineup as tonight' : change ?? `${h5} of the last 5`],
+    ['Still hitting in the last 5', F.lift || !!change || h5 >= Math.min(rules.bestLast5, l10.length) || (h5 === 3 && last3hit), F.lift ? 'Judged on games with the same lineup as tonight' : change ?? `${h5} of the last 5${h5 === 3 && last3hit ? ', and the 3 newest all hit' : ''}`],
     // Also from December 26: players whose last 3 games were already under 92% of their usual minutes had a big minutes drop 21% of the time (12% overall), and their overs hit 44% (55% otherwise).
     ['Minutes are not dropping', !falling, `${f1(last3)} minutes over the last 3 games, ${f1(am)} over the last ${l10.length}`],
     // On 43 nights: 8 of 10 with a chance under 52% hit 49%, but 9 or 10 of 10 still hit 61% there, so a streak that strong is exempt (the user's idea).
