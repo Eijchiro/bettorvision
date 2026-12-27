@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .52, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .52, softChance: .55, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -86,6 +86,19 @@ export const byRating = (a, b) => ORDER[a.ev.verdict] - ORDER[b.ev.verdict] || (
 export function onePer(list) {
   const seen = new Map();
   return [...list].sort(byRating).filter(x => { const n = seen.get(x.p.id) ?? 0; seen.set(x.p.id, n + 1); return !n || x.ev.verdict === 'best'; });
+}
+// One Best Bet per player, his likeliest. A second stays only when one of the two hit 9 or 10 of the last 10 and the other at least 8; the rest become Strong.
+// Picks already locked for the day count first and are never changed.
+export function limitBest(p) {
+  const kept = Object.values(p.locked ?? {}), pair = (a, b) => Math.max(a.h10, b.h10) >= 9 && Math.min(a.h10, b.h10) >= 8;
+  for (const e of Object.values(p.props).filter(e => e.verdict === 'best' && !p.locked?.[e.cat]).sort((a, b) => (b.chance ?? 0) - (a.chance ?? 0))) {
+    if (!kept.length || (kept.length === 1 && pair(kept[0], e))) kept.push(e); else e.verdict = 'strong';
+  }
+}
+// Stars go to the likeliest Best Bet of the day, and to any that hit 9 or 10 of 10 with at least a 58% chance. On 43 past nights those hit 72% and 65%.
+export function stars(list) {
+  const best = list.filter(x => x.ev.verdict === 'best' && x.ev.chance != null), top = Math.max(...best.map(x => x.ev.chance));
+  return new Set(best.filter(x => x.ev.chance === top || (x.ev.h10 >= 9 && x.ev.chance >= .58)));
 }
 // Chance of going over a line. It starts from the sportsbook's own odds (moved to this line if the user changed it), then our projection and any
 // new-team record nudge it. The weights were fitted on games to December 5 and checked on later ones: picks called 60-65% hit 63%.
@@ -165,7 +178,6 @@ export function evaluate(p, cat, market, rules = RULES) {
     // On 43 nights: 8 of 10 with a chance under 52% hit 49%, but 9 or 10 of 10 still hit 61% there, so a streak that strong is exempt (the user's idea).
     ['Better than a coin flip', chance >= rules.bestChance || h10 >= 9, chance >= rules.bestChance ? `${Math.round(chance * 100)}% chance` : `${Math.round(chance * 100)}% chance${h10 >= 9 ? `, allowed because it hit ${h10} of the last ${l10.length}` : ''}`],
     ['Passes nearly every check', failed <= 1, failed ? `${failed} missed, 1 allowed` : 'All passed'],
-    ['Backed by an outside pick, none against', yes > 0 && !no, yes + no ? `${yes} agree, ${no} disagree` : 'No outside pick on this prop'],
     ['Our projection agrees', gap > 0, checks.find(c => c.label === 'Our projection agrees').note],
     // Learned from the December 25 misses and checked on the season: unders that hit 8+ of 10 won 50% with a teammate newly out, 56% without.
     ['Healthy and settled', !p.injury && !p.returning && !(p.newAbsence?.length && !O && !F.lift), ok('Health and lineup are clear') ? 'No concerns' : checks.at(-1).note],
@@ -174,8 +186,12 @@ export function evaluate(p, cat, market, rules = RULES) {
   ].map(([label, ok, note]) => ({ label, ok, note }));
   // A lineup pick rests on fewer games, so it may miss only one check.
   let level = F.tier >= 2 ? (failed <= (F.lift ? 1 : 2) ? 2 : failed <= 3 ? 1 : 0) : F.tier === 1 && failed <= 2 ? 1 : 0;
-  if (bestChecks.every(c => c.ok)) level = 3;
-  if (no > yes || p.injury) level = Math.min(level, 1);
+  // One soft spot is forgiven when outside picks like it and it hit 9 or 10 of 10 with a real chance. Injuries, minutes and coin flips are never forgiven.
+  const missedBest = bestChecks.filter(c => !c.ok).map(c => c.label), SOFT = ['Healthy and settled', 'Playing time is steady', 'No teammate in doubt'];
+  const forgiven = missedBest.length === 1 && SOFT.includes(missedBest[0]) && !p.injury && !p.returning && yes > no && h10 >= 9 && chance >= rules.softChance;
+  if (no > yes) level = Math.min(level, 1);
+  if (!missedBest.length || forgiven) level = 3; // our own analysis can stand alone, and is labelled when it does
+  if (p.injury) level = Math.min(level, 1);
   let verdict = ['none', 'consider', 'strong', 'best'][level];
   // "Avoid" is for traps: the recent record looks tempting but the numbers underneath do not support it.
   const over10 = l10.filter(x => stat(x, cat) > line).length, tempt = over10 >= 7 ? 'over' : l10.length - over10 >= 7 ? 'under' : null;
@@ -213,11 +229,24 @@ export function evaluate(p, cat, market, rules = RULES) {
   if (yes) pros.splice(1, 0, `${yes} of ${yes + no} outside ${yes + no > 1 ? 'opinions agree' : 'opinion agrees'} with the ${dir}.`);
   if (no) cons.unshift(`${no} of ${yes + no} outside ${yes + no > 1 ? 'opinions prefer' : 'opinion prefers'} the ${O ? 'under' : 'over'}.`);
 
+  // Short yellow warnings for the cards, the most important first.
+  const last = n => n.split(' ').slice(1).join(' ') || n, aiOnly = !yes || no > yes, warns = [
+    p.questionable?.length ? `${last(p.questionable[0].name)} might not play` : null,
+    !O && p.newAbsence?.length && !F.lift ? `${last(p.newAbsence[0].name)} out, may do more` : null,
+    !ok('Steady playing time') ? 'Minutes go up and down' : null,
+    !ok('Blowout risk is manageable') ? 'Possible blowout' : null,
+    !ok('Matchup is not against it') ? 'Tough matchup' : null,
+    !ok('Opponent form') ? (O ? `${p.opp.abbr} defending well` : `${p.opp.abbr} defending badly`) : null,
+    F.bad ? 'Worse with this lineup' : null,
+    yes && no && yes >= no ? 'Outside picks are split' : null,
+    chance < .5 ? 'Odds are against it' : null,
+  ].filter(Boolean);
+
   const lead_ = F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}`, missed = checks.filter(c => !c.ok && c.label !== 'Hit rate').map(c => c.label.toLowerCase());
   const headline = verdict === 'avoid' ? `The ${trap} hit in ${trap === 'over' ? over10 : l10.length - over10} of the last ${l10.length}, but it fails on ${p.injury ? 'health' : missed.slice(0, 3).join(', ')}.`
     : verdict === 'none' ? (F.tier ? `${lead_} for the ${dir}, but too many other checks fail.` : 'Neither side has hit often enough lately.')
     : `${O ? 'Over' : 'Under'} in ${lead_}. ${missed.length ? `Watch: ${missed.slice(0, 2).join(', ')}.` : 'Every check passed.'}`;
-  return { cat, line, side: verdict === 'none' ? null : verdict === 'avoid' ? trap : side, lean: side, verdict, headline, pros, cons, checks, bestChecks,
+  return { cat, line, side: verdict === 'none' ? null : verdict === 'avoid' ? trap : side, lean: side, verdict, headline, pros, cons, checks, bestChecks, aiOnly, warns,
     proj: pr.mean, projMin: pr.min, parts: pr.parts, h10, n10: l10.length, failed, lineup: differs ? { h: F.k, n: F.n, who, lift: F.lift } : null, over10, hs, ns: g.length, price, edge, chance, priced };
 }
 

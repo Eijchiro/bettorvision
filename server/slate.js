@@ -8,7 +8,7 @@ import { buildSeason, playerContext, regulars } from './context.js';
 import { updateHistory } from './history.js';
 import { load, save } from './store.js';
 import { pool } from './http.js';
-import { onePer, CATS, evaluate, assess, stat, avg, grade } from '../shared/engine.js';
+import { onePer, limitBest, CATS, evaluate, assess, stat, avg, grade } from '../shared/engine.js';
 
 // Outside picks shape the ratings, but the page only ever gets numbers, never where they came from.
 const anonymous = by => { const ids = new Map(), id = s => ids.get(s) ?? (ids.set(s, ids.size + 1), ids.size); return Object.fromEntries(Object.entries(by).map(([c, l]) => [c, l.map(x => ({ source: id(x.source), kind: x.kind, side: x.side, line: x.line, ...(x.proj != null && { proj: x.proj }), ...(x.books?.length && { books: x.books }) }))])); };
@@ -101,6 +101,7 @@ export async function buildSlate(today = currentSlate()) {
   const begun = id => { const g = games.find(g => g.id === id); return g?.state !== 'pre' || Date.parse(g.start) <= Date.now(); }, open = x => !begun(x.p.gameId);
   for (const p of players) if (begun(p.gameId)) for (const e of Object.values(p.props)) if (e.verdict === 'best') e.verdict = 'strong';
   applyLocks(players, await load('tracked', []), date, games);
+  for (const p of players) limitBest(p);
 
   // One prop per player: several props on one player are mostly the same bet.
   const rated = onePer(players.flatMap(p => Object.values(p.props).filter(e => ['best', 'strong', 'consider'].includes(e.verdict)).map(ev => ({ p, ev }))));

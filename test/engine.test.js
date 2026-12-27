@@ -80,7 +80,11 @@ test('Covers articles are found with or without a weekday in the address', () =>
 const elite = o => player({ games: games(20, i => 21 + i % 3), opp: { abbr: 'OPP', pace: 1, allow: { pts: 1.05, reb: 1, ast: 1, tpm: 1 } }, guides: backed('over', 18.5), ...o });
 const sure = mk(18.5, -220, 180);
 test('Best needs every safety check', () => { const e = evaluate(elite(), 'PTS', sure); assert.equal(e.verdict, 'best'); assert.ok(e.bestChecks.every(c => c.ok)); });
-test('a teammate in doubt drops Best to Strong', () => assert.equal(evaluate(elite({ questionable: [{ id: '9', name: 'Star' }] }), 'PTS', sure).verdict, 'strong'));
+test('a teammate in doubt blocks Best, unless outside picks back a 9 of 10', () => {
+  const q = [{ id: '9', name: 'Big Star' }], f = o => evaluate(elite({ questionable: q, ...o }), 'PTS', sure);
+  assert.equal(f({ guides: {} }).verdict, 'strong'); const e = f({}); assert.ok(e.h10 >= 9); assert.equal(e.verdict, 'best'); assert.equal(e.warns[0], 'Star might not play');
+  assert.notEqual(f({ injury: { status: 'Day-To-Day' } }).verdict, 'best', 'an injured player is never forgiven');
+});
 test('moving the line moves the chance the right way, from the listed odds', () => {
   const p = elite({ markets: { PTS: sure } }), c = l => { const e = evaluate(p, 'PTS', { line: l }); return e.lean === 'over' ? e.chance : 1 - e.chance; };
   assert.ok(c(16.5) > c(18.5) && c(18.5) > c(20.5) && c(20.5) > c(24.5)); assert.ok(Math.abs(c(18.5) - evaluate(p, 'PTS', sure).chance) < 1e-9);
@@ -176,9 +180,12 @@ test('each outside source counts once', async () => {
   assert.deepEqual(consensus([x('a', 'over'), x('a', 'over'), x('b', 'under')], 'over', 20.5), { yes: 1, no: 1 });
 });
 
-test('outside picks against a prop hold it back', () => {
+test('our own analysis can stand alone, and says so', () => {
   const x = (source, side) => ({ source, kind: 'pick', side, line: 18.5 }), f = (...PTS) => evaluate(elite({ guides: { PTS } }), 'PTS', sure).verdict;
-  assert.equal(f(x('a', 'over')), 'best'); assert.equal(f(), 'strong'); assert.notEqual(f(x('a', 'over'), x('b', 'under')), 'best'); assert.equal(f(x('a', 'under')), 'consider');
+  assert.equal(f(x('a', 'over')), 'best'); assert.equal(f(), 'best');
+  const g = (...PTS) => evaluate(elite({ guides: { PTS } }), 'PTS', sure);
+  assert.equal(g(x('a', 'over')).aiOnly, false); assert.equal(g().aiOnly, true); assert.equal(g(x('a', 'under')).aiOnly, true);
+  assert.ok(g(x('a', 'over'), x('b', 'under')).warns.includes('Outside picks are split'));
 });
 
 test('a bigger role needs more shots, more minutes and a teammate out, and never changes the rating', async () => {
@@ -252,3 +259,13 @@ test('3 of 5 counts when the 3 newest hit right after a change', () => {
   assert.equal(last(mate(['g0', 'g1', 'g2', 'g3', 'g4', 'g5'])).ok, false, 'out long before, so nothing changed');
   assert.equal(last({ games: g.map((x, i) => (i < 3 ? { ...x, min: 37 } : x)) }).ok, true);
 });
+
+test('one Best Bet per player, a second only for 9 and 8 of 10, and locked picks come first', async () => {
+  const { limitBest, stars } = await import('../shared/engine.js');
+  const e = (cat, h10, chance) => ({ cat, h10, chance, verdict: 'best' }), run = (list, locked) => { const p = { props: Object.fromEntries(list.map(x => [x.cat, x])), locked }; limitBest(p); return list.filter(x => x.verdict === 'best').map(x => x.cat); };
+  assert.deepEqual(run([e('PTS', 8, .55), e('3PM', 8, .6)]), ['3PM']);
+  assert.deepEqual(run([e('3PM', 8, .6), e('PR', 9, .52), e('PRA', 9, .5), e('PA', 9, .48)]), ['3PM', 'PR']);
+  assert.deepEqual(run([e('3PM', 8, .7)], { PTS: e('PTS', 8, .53) }), [], 'the locked pick is the one');
+  const l = [{ ev: e('A', 8, .64) }, { ev: e('B', 9, .59) }, { ev: e('C', 9, .53) }, { ev: e('D', 8, .6) }]; assert.deepEqual([...stars(l)].map(x => x.ev.cat), ['A', 'B']); assert.equal(stars([]).size, 0);
+});
+test('no warning when nothing is wrong', () => assert.equal(evaluate(elite(), 'PTS', sure).warns.length, 0));

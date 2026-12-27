@@ -58,7 +58,7 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - "Bigger role lately" (`biggerRole`) is shown for information only; it failed the replay as a reason to upgrade.
 - `chance` is a separate honest estimate, mostly from the odds. It ranks picks within a rating; it does not set the rating.
 - Replay, Nov 10 to Dec 23, without outside picks: Best and Strong each hit about 55%, no better than the odds implied. A long hit streak did not add information beyond the odds. Do not tune the cut-offs to improve this.
-- One prop per player in Prop finder and the record; a second only when both are Best (`onePer`). Home and Best bets show every Best Bet, with no limit. Best also needs an outside pick behind it, our projection on the same side, and at least eight games when it rests on tonight's lineup.
+- One prop per player in Prop finder and the record; a second only when both are Best (`onePer`). Home and Best bets show every Best Bet, with no limit. Best also needs our projection on the same side, and at least eight games when it rests on tonight's lineup.
 - `server/records.js` saves every outside pick before tip-off (`data/guide-log.json`) and grades it privately.
 - Full analysis and Best bets show this season's games against tonight's opponent, from the live log. Context only.
 - Factors tested on 43,129 player games (2022-23 to December 2026). Kept: scoring history against the opponent (`server/versus.json`, small but repeated in both halves of the data) and a regular teammate newly out (points and assists). Not counted: career rebounds, assists and threes against the opponent. Past-season meetings are not shown on the site. Dropped because they showed no effect: Christmas games, a player's own Christmas history, facing a former team, back-to-backs, long rest, and the opponent's last eight games of defense beyond its season numbers.
@@ -67,3 +67,9 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - As soon as the last game is final, the site moves to the next game day (`gameDay`). `server/parlays.js` suggests parlays by chance to hit (Best, Strong, then at most one Lean), keeps them at their lines from the big check on, and grades them in `data/parlays.json`.
 
 - Build your own (Parlay page) takes Over or Under on any open prop. `rateParlay` in `shared/engine.js` starts at Strong and each problem caps it: Good, Consider, Bad or Avoid.
+
+### One Best Bet per player, warnings and stars
+- `limitBest`: one Best Bet per player (likeliest), a second only when one hit 9+ of 10 and the other 8+. The rest show as Strong. Locked picks count first.
+- An outside pick is no longer required. Without outside support, or when more disagree than agree, the card says "AI analysis only". The main risk is shown in a few words (`warns`).
+- An outside-backed prop with 9+ of 10 and a 55%+ chance may miss one soft check (steady minutes, teammate in doubt, under with a teammate newly out) and shows why. Injury listings and dropping minutes are never forgiven.
+- `stars`: the day's likeliest Best Bet, and any at 9+ of 10 with a 58%+ chance.
