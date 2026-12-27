@@ -294,3 +294,12 @@ test('an outside projection counts for three hours after it was last listed, and
   assert.equal(n(remember(pages, 'u', 'd1', [x('b', 2)], H)), 'a1,b2', 'a is no longer listed but still counts'); assert.equal(n(remember(pages, 'u', 'd1', null, 2 * H)), 'a1,b2', 'a failed page');
   assert.equal(n(remember(pages, 'u', 'd1', [], 3.5 * H)), 'b2', 'a is too old now'); assert.equal(n(remember(pages, 'u', 'd2', null, 3.6 * H)), '', 'never from another day');
 });
+
+test('a check is due an hour and again 30 minutes before a game, and not in between', async () => {
+  const { due } = await import('../server/alerts.js');
+  const at = (built, now) => due({ today: 'x', builtAt: built, starts: ['2026-12-28T01:00Z'] }, 'x', Date.parse(now));
+  assert.equal(at('2026-12-27T23:45:00Z', '2026-12-28T00:00:05Z'), true);
+  assert.equal(at('2026-12-28T00:00:20Z', '2026-12-28T00:15:05Z'), false);
+  assert.equal(at('2026-12-28T00:00:20Z', '2026-12-28T00:30:05Z'), true);
+  assert.equal(at('2026-12-28T00:30:25Z', '2026-12-28T00:45:05Z'), false);
+});
