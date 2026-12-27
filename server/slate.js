@@ -69,7 +69,7 @@ export async function buildSlate(today = currentSlate()) {
   const posted = new Set((await load('tracked', [])).filter(x => x.date === date).map(x => x.id)), players = [];
   for (const g of games) for (const [t, o, home] of [[g.home, g.away, 1], [g.away, g.home, 0]]) {
     const regs = regulars(S, t.id);
-    const ids = new Set([...Object.keys(S.logs).filter(id => S.lastTeam[id] === t.id && avg(S.logs[id].slice(0, 10).map(x => x.min)) >= 14), ...Object.keys(markets[g.id]).filter(id => S.lastTeam[id] === t.id)]);
+    const ids = new Set([...Object.keys(S.logs).filter(id => S.lastTeam[id] === t.id && avg(S.logs[id].slice(0, 10).map(x => x.min)) >= 14), ...[...Object.keys(markets[g.id]), ...posted].filter(id => S.lastTeam[id] === t.id)]); // a posted pick's player stays even if the sportsbook takes his lines down
     for (const id of ids) {
       if (outIds.has(id) && !posted.has(id)) continue; // a posted pick stays visible even if the player is ruled out
       const i = statusOf.get(id);
