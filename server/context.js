@@ -72,6 +72,12 @@ export function opponent(S, id, abbr, pos) {
     allowRaw: Object.fromEntries(KEYS.map(k => [k, t.allow[G][k] / t.games.length])) };
 }
 
+// This player's games for the team that a teammate missed.
+export function gamesWithout(S, pid, teamId, mateId) {
+  const played = new Set((S.teams[teamId]?.games ?? []).filter(g => mateId in g.min).map(g => g.id));
+  return (S.logs[pid] ?? []).filter(g => g.team === teamId && !played.has(g.id)).map(g => g.id);
+}
+
 // Regulars: at least 24 minutes a game across recent appearances for this team.
 export function regulars(S, teamId) {
   return Object.keys(S.logs).filter(pid => S.lastTeam[pid] === teamId).map(pid => {
@@ -96,7 +102,7 @@ export function playerContext(S, pid, { gameId, teamId, oppId, oppAbbr, home, sp
     const split = wo.length >= 3 && w.length >= 3 ? { games: wo.length, min: d('min'), pts: d('pts'), reb: d('reb'), ast: d('ast'), tpm: d('tpm') } : null;
     const last = mine.slice(0, 10), without = last.filter(g => !played.has(g.id)).length; // are the recent numbers mostly from games with this teammate?
     absences.push({ id: r.id, name: r.name, split, games: wo.length, ids: last.filter(g => !played.has(g.id)).map(g => g.id) });
-    if (last.length && without < last.length / 2) { newAbsence.push({ id: r.id, name: r.name }); if (split && Math.abs(split.min) > Math.abs(boost?.min ?? 0)) boost = split; }
+    if (last.length && without < last.length / 2) { newAbsence.push({ id: r.id, name: r.name, wo: wo.map(g => g.id) }); if (split && Math.abs(split.min) > Math.abs(boost?.min ?? 0)) boost = split; }
   }
   // Regular teammates who missed at least two of this player's games, for the with/without filter.
   const mates = regs.filter(r => r.id !== pid).map(r => ({ name: r.name, out: mine.filter(g => { const t = tg.find(x => x.id === g.id); return t && !(r.id in t.min); }).map(g => g.id) })).filter(r => r.out.length >= 2).slice(0, 4);

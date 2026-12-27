@@ -4,7 +4,7 @@ import { scoreboard, injuries, propLines, rosterBios, currentSlate, addDays } fr
 import { coversPicks, norm, losing } from './covers.js';
 import { outsideGuides, guidesFor } from './guides.js';
 import { logOutside, lossReview } from './records.js';
-import { buildSeason, playerContext, regulars } from './context.js';
+import { buildSeason, playerContext, gamesWithout, regulars } from './context.js';
 import { updateHistory } from './history.js';
 import { load, save } from './store.js';
 import { pool } from './http.js';
@@ -77,7 +77,7 @@ export async function buildSlate(today = currentSlate()) {
       if (!p?.games.length) continue;
       p.team = t.abbr;
       p.bio = saved.players[id] ?? null;
-      p.questionable = regs.filter(r => r.id !== id && !outIds.has(r.id) && statusOf.has(r.id)).map(r => ({ id: r.id, name: r.name }));
+      p.questionable = regs.filter(r => r.id !== id && !outIds.has(r.id) && statusOf.has(r.id)).map(r => ({ id: r.id, name: r.name, wo: gamesWithout(S, id, t.id, r.id) }));
       p.starter = p.games.slice(0, 5).filter(x => x.st).length >= 3;
       p.markets = markets[g.id][id] ?? {};
       p.research = covers.picks.filter(x => norm(x.player) === norm(p.name));

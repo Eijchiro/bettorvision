@@ -72,4 +72,6 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - `limitBest`: one Best Bet per player (likeliest), a second only when one hit 9+ of 10 and the other 8+. The rest show as Strong. Locked picks count first.
 - An outside pick is no longer required. A yellow warning (`warning`) shows in two cases only: "AI analysis only" (no outside support, or more disagree than agree), and outside-backed picks our analysis does not like, with the reason.
 - That second kind may miss one Best check if it has a 55%+ chance or hit 9+ of 10 (both, for an under with a teammate newly out). Fewer than 8 of 10, injury listings, dropping minutes and coin flips are never allowed.
+- Teammate newly out or in doubt: the pick's record in this season's games without them is checked. 3+ games at 70%+ clears the warning, under 50% blocks Best, anything else shows the record in the warning.
+- Playing time: under 24 minutes only blocks overs. Minutes that vary for no clear reason are ignored. After a trade, minutes use the new team's games, and Best needs 3+ of them with at least half hitting.
 - `stars`: the day's likeliest Best Bet, and any at 9+ of 10 with a 58%+ chance.
