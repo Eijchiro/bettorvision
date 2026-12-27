@@ -70,6 +70,6 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 
 ### One Best Bet per player, warnings and stars
 - `limitBest`: one Best Bet per player (likeliest), a second only when one hit 9+ of 10 and the other 8+. The rest show as Strong. Locked picks count first.
-- An outside pick is no longer required. Without outside support, or when more disagree than agree, the card says "AI analysis only". The main risk is shown in a few words (`warns`).
-- An outside-backed prop with 9+ of 10 and a 55%+ chance may miss one soft check (steady minutes, teammate in doubt, under with a teammate newly out) and shows why. Injury listings and dropping minutes are never forgiven.
+- An outside pick is no longer required. A yellow warning (`warning`) shows in two cases only: "AI analysis only" (no outside support, or more disagree than agree), and outside-backed picks our analysis does not like, with the reason.
+- That second kind may miss one Best check if it has a 55%+ chance or hit 9+ of 10 (both, for an under with a teammate newly out). Fewer than 8 of 10, injury listings, dropping minutes and coin flips are never allowed.
 - `stars`: the day's likeliest Best Bet, and any at 9+ of 10 with a 58%+ chance.

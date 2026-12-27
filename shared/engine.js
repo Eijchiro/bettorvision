@@ -186,9 +186,10 @@ export function evaluate(p, cat, market, rules = RULES) {
   ].map(([label, ok, note]) => ({ label, ok, note }));
   // A lineup pick rests on fewer games, so it may miss only one check.
   let level = F.tier >= 2 ? (failed <= (F.lift ? 1 : 2) ? 2 : failed <= 3 ? 1 : 0) : F.tier === 1 && failed <= 2 ? 1 : 0;
-  // One soft spot is forgiven when outside picks like it and it hit 9 or 10 of 10 with a real chance. Injuries, minutes and coin flips are never forgiven.
-  const missedBest = bestChecks.filter(c => !c.ok).map(c => c.label), SOFT = ['Healthy and settled', 'Playing time is steady', 'No teammate in doubt'];
-  const forgiven = missedBest.length === 1 && SOFT.includes(missedBest[0]) && !p.injury && !p.returning && yes > no && h10 >= 9 && chance >= rules.softChance;
+  // Outside picks like it but our analysis does not: allowed when only one Best check fails and it has a 55%+ chance or hit 9 or 10 of 10 (such picks hit about 60% on past nights).
+  // An under with a teammate newly out needs both (53% otherwise). Fewer than 8 of 10, injuries, dropping minutes and coin flips are never allowed.
+  const missedBest = bestChecks.filter(c => !c.ok).map(c => c.label), soft = missedBest[0], likely = chance >= rules.softChance, nine = h10 >= 9;
+  const forgiven = missedBest.length === 1 && !p.injury && !p.returning && yes > no && (soft === 'Healthy and settled' ? likely && nine : ['Playing time is steady', 'No teammate in doubt', 'Our projection agrees', 'Passes nearly every check', 'Still hitting in the last 5'].includes(soft) && (likely || nine));
   if (no > yes) level = Math.min(level, 1);
   if (!missedBest.length || forgiven) level = 3; // our own analysis can stand alone, and is labelled when it does
   if (p.injury) level = Math.min(level, 1);
@@ -229,24 +230,19 @@ export function evaluate(p, cat, market, rules = RULES) {
   if (yes) pros.splice(1, 0, `${yes} of ${yes + no} outside ${yes + no > 1 ? 'opinions agree' : 'opinion agrees'} with the ${dir}.`);
   if (no) cons.unshift(`${no} of ${yes + no} outside ${yes + no > 1 ? 'opinions prefer' : 'opinion prefers'} the ${O ? 'under' : 'over'}.`);
 
-  // Short yellow warnings for the cards, the most important first.
-  const last = n => n.split(' ').slice(1).join(' ') || n, aiOnly = !yes || no > yes, warns = [
-    p.questionable?.length ? `${last(p.questionable[0].name)} might not play` : null,
-    !O && p.newAbsence?.length && !F.lift ? `${last(p.newAbsence[0].name)} out, may do more` : null,
-    !ok('Steady playing time') ? 'Minutes go up and down' : null,
-    !ok('Blowout risk is manageable') ? 'Possible blowout' : null,
-    !ok('Matchup is not against it') ? 'Tough matchup' : null,
-    !ok('Opponent form') ? (O ? `${p.opp.abbr} defending well` : `${p.opp.abbr} defending badly`) : null,
-    F.bad ? 'Worse with this lineup' : null,
-    yes && no && yes >= no ? 'Outside picks are split' : null,
-    chance < .5 ? 'Odds are against it' : null,
-  ].filter(Boolean);
+  // Yellow warning on a Best Bet, in two cases only: our analysis stands alone, or outside picks like it and we do not (with the reason it might miss).
+  const last = n => n.split(' ').slice(1).join(' ') || n, aiOnly = !yes || no > yes;
+  const spot = { 'Steady playing time': 'Minutes go up and down', 'Same lineup as tonight': 'Worse with this lineup', 'Outside picks': 'Outside picks disagree', 'Season form agrees': 'Weaker over the season', 'Matchup is not against it': 'Tough matchup',
+    'Opponent form': `${p.opp?.abbr} defending ${O ? 'well' : 'badly'}`, 'Blowout risk is manageable': 'Possible blowout', 'Our projection agrees': `We project ${f1(pr.mean)}`, 'Sportsbook odds': 'Odds are against it', 'Health and lineup are clear': 'Lineup just changed' };
+  const warning = verdict !== 'best' ? null : aiOnly ? 'AI analysis only' : !forgiven ? null
+    : soft === 'No teammate in doubt' ? `${last(p.questionable[0].name)} might not play` : soft === 'Healthy and settled' ? `${last(p.newAbsence[0].name)} out, may do more` : soft === 'Still hitting in the last 5' ? `Only ${h5} of the last 5`
+    : soft === 'Playing time is steady' ? spot['Steady playing time'] : spot[checks.find(c => !c.ok && c.label !== 'Hit rate')?.label] ?? 'Mixed signs';
 
   const lead_ = F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}`, missed = checks.filter(c => !c.ok && c.label !== 'Hit rate').map(c => c.label.toLowerCase());
   const headline = verdict === 'avoid' ? `The ${trap} hit in ${trap === 'over' ? over10 : l10.length - over10} of the last ${l10.length}, but it fails on ${p.injury ? 'health' : missed.slice(0, 3).join(', ')}.`
     : verdict === 'none' ? (F.tier ? `${lead_} for the ${dir}, but too many other checks fail.` : 'Neither side has hit often enough lately.')
     : `${O ? 'Over' : 'Under'} in ${lead_}. ${missed.length ? `Watch: ${missed.slice(0, 2).join(', ')}.` : 'Every check passed.'}`;
-  return { cat, line, side: verdict === 'none' ? null : verdict === 'avoid' ? trap : side, lean: side, verdict, headline, pros, cons, checks, bestChecks, aiOnly, warns,
+  return { cat, line, side: verdict === 'none' ? null : verdict === 'avoid' ? trap : side, lean: side, verdict, headline, pros, cons, checks, bestChecks, aiOnly, warning,
     proj: pr.mean, projMin: pr.min, parts: pr.parts, h10, n10: l10.length, failed, lineup: differs ? { h: F.k, n: F.n, who, lift: F.lift } : null, over10, hs, ns: g.length, price, edge, chance, priced };
 }
 

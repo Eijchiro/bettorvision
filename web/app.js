@@ -224,8 +224,8 @@ const covered = () => {
 const topPick = r => ({ p: P.get(r.id), ev: P.get(r.id).locked?.[r.cat] ?? P.get(r.id).props[r.cat] });
 const topPicks = () => [...S.picks.top.map(topPick), ...posted()];
 const alertIcon = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.500 21h-21z" fill="#FFC21A" stroke="#7A5200" stroke-width="1.500" stroke-linejoin="round"/><path d="M12 9.500v5.500M12 17.700v.6" stroke="#3A2700" stroke-width="2.200" stroke-linecap="round"/></svg>';
-// Yellow warnings: our own call without outside support, and the main reason it might miss.
-const cautions = (ev, n = 1) => { const l = [ev.aiOnly ? 'AI analysis only' : null, ...(ev.warns ?? []).slice(0, n)].filter(Boolean); return ev.verdict === 'best' && l.length ? `<span class="cautions">${l.map(t => `<span class="caution">${alertIcon}${esc(t)}</span>`).join('')}</span>` : ''; };
+// A yellow warning only when it is our own call, or when outside picks like it and we do not.
+const cautions = ev => (ev.verdict === 'best' && ev.warning ? `<span class="cautions"><span class="caution">${alertIcon}${esc(ev.warning)}</span></span>` : '');
 const sparkle = '<span class="twinkles" aria-hidden="true">' + '<i></i>'.repeat(9) + '</span>';
 function snap({ p, ev, got }, copy, star) {
   return `<a class="snap ${star ? 'lucky ' : ''}${(got && outcome(got)) ?? (ev.verdict === 'best' ? 'top' : '')}" href="${solo(p)}" ${copy ? 'aria-hidden="true" tabindex="-1"' : ''}><span class="shotbox" style="${ink(team(p))}"><span class="ghost" aria-hidden="true">${crest(team(p))}</span><span class="photo">${bigFace(p)}</span>${star ? `${sparkle}<span class="pickstar">Top chance</span>` : ''}</span>
@@ -513,7 +513,7 @@ const guideList = (p, cat, ev) => { const t = priceTable(p, cat, ev?.side); retu
 const moved = (p, ev) => /^out/i.test(p.injury?.status ?? '') ? 'Ruled out' : ev.now != null ? `Line is now ${ev.now}` : '';
 function bestCard({ p, ev, got }) {
   const g = G.get(p.gameId), risk = ev.cons.slice(0, 2);
-  return `<article class="bcard${ev.verdict === 'best' ? ' gold' : ''}"><a class="pic" href="${solo(p)}" aria-label="${esc(p.name)}">${art(team(p))}${bigFace(p)}</a><div class="body"><div class="tags">${tag(ev.verdict)}${ev.chance == null ? '' : `<span class="mono"><b>${Math.round(ev.chance * 100)}%</b> chance</span>`}</div><div><p class="bet">${esc(p.name)}: ${bet(ev)}</p><p class="muted">${vs(p)}, ${time(g.start)}${ev.price != null ? `, ${price(ev.price)}` : ''}${moved(p, ev) ? `. <b>${moved(p, ev)}</b>` : ''}</p>${cautions(ev, 2)}</div>
+  return `<article class="bcard${ev.verdict === 'best' ? ' gold' : ''}"><a class="pic" href="${solo(p)}" aria-label="${esc(p.name)}">${art(team(p))}${bigFace(p)}</a><div class="body"><div class="tags">${tag(ev.verdict)}${ev.chance == null ? '' : `<span class="mono"><b>${Math.round(ev.chance * 100)}%</b> chance</span>`}</div><div><p class="bet">${esc(p.name)}: ${bet(ev)}</p><p class="muted">${vs(p)}, ${time(g.start)}${ev.price != null ? `, ${price(ev.price)}` : ''}${moved(p, ev) ? `. <b>${moved(p, ev)}</b>` : ''}</p>${cautions(ev)}</div>
   ${got?.why ? `<div><h4>Why it missed</h4>${li(got.why, 'b', 'no')}</div>` : ''}${why(p, ev)}${guideList(p, ev.cat, ev)}${risk.length ? `<div><h4>Watch out for</h4>${li(risk, 'b', 'no')}</div>` : ''}<div class="actions"><a class="btn main" href="${href(p, ev.cat)}">Full analysis</a>${got ? '' : `<button class="btn" data-legs="${p.id}:${ev.cat}" data-add>Add to parlay</button>`}</div></div></article>`;
 }
 function chart(l, v, line, cat) {

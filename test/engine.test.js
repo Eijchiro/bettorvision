@@ -82,7 +82,7 @@ const sure = mk(18.5, -220, 180);
 test('Best needs every safety check', () => { const e = evaluate(elite(), 'PTS', sure); assert.equal(e.verdict, 'best'); assert.ok(e.bestChecks.every(c => c.ok)); });
 test('a teammate in doubt blocks Best, unless outside picks back a 9 of 10', () => {
   const q = [{ id: '9', name: 'Big Star' }], f = o => evaluate(elite({ questionable: q, ...o }), 'PTS', sure);
-  assert.equal(f({ guides: {} }).verdict, 'strong'); const e = f({}); assert.ok(e.h10 >= 9); assert.equal(e.verdict, 'best'); assert.equal(e.warns[0], 'Star might not play');
+  assert.equal(f({ guides: {} }).verdict, 'strong'); const e = f({}); assert.ok(e.h10 >= 9); assert.equal(e.verdict, 'best'); assert.equal(e.warning, 'Star might not play');
   assert.notEqual(f({ injury: { status: 'Day-To-Day' } }).verdict, 'best', 'an injured player is never forgiven');
 });
 test('moving the line moves the chance the right way, from the listed odds', () => {
@@ -185,7 +185,7 @@ test('our own analysis can stand alone, and says so', () => {
   assert.equal(f(x('a', 'over')), 'best'); assert.equal(f(), 'best');
   const g = (...PTS) => evaluate(elite({ guides: { PTS } }), 'PTS', sure);
   assert.equal(g(x('a', 'over')).aiOnly, false); assert.equal(g().aiOnly, true); assert.equal(g(x('a', 'under')).aiOnly, true);
-  assert.ok(g(x('a', 'over'), x('b', 'under')).warns.includes('Outside picks are split'));
+  assert.equal(g().warning, 'AI analysis only'); assert.equal(g(x('a', 'over')).warning, null);
 });
 
 test('a bigger role needs more shots, more minutes and a teammate out, and never changes the rating', async () => {
@@ -236,11 +236,12 @@ test('loss review states what the box score shows', async () => {
   assert.equal(lossReview({ id: '1', gameId: 'none', date: '2026-12-25', cat: 'PTS', result: 1 }, h), null);
 });
 
-test('lesson: a streak that is cooling off is not a Best Bet', () => {
+test('lesson: a streak that is cooling off is not a Best Bet by itself', () => {
   const p = elite(), e = evaluate(p, 'PTS', sure), O = e.side === 'over';
   assert.ok(e.bestChecks.some(c => c.label === 'Still hitting in the last 5' && c.ok));
   const cold = { ...p, games: p.games.map((g, i) => (i === 1 || i === 3 ? { ...g, pts: O ? 0 : 60 } : g)) }, c = evaluate(cold, 'PTS', sure);
-  assert.equal(c.bestChecks.find(x => x.label === 'Still hitting in the last 5').ok, false); assert.notEqual(c.verdict, 'best');
+  assert.equal(c.bestChecks.find(x => x.label === 'Still hitting in the last 5').ok, false); assert.equal(c.verdict, 'best'); assert.equal(c.warning, 'Only 3 of the last 5', 'outside picks like it, so it is allowed with the reason');
+  assert.notEqual(evaluate({ ...cold, guides: {} }, 'PTS', sure).verdict, 'best', 'never on our own analysis alone');
 });
 
 test('lesson: an over with dropping minutes is not a Best Bet', () => {
@@ -268,4 +269,6 @@ test('one Best Bet per player, a second only for 9 and 8 of 10, and locked picks
   assert.deepEqual(run([e('3PM', 8, .7)], { PTS: e('PTS', 8, .53) }), [], 'the locked pick is the one');
   const l = [{ ev: e('A', 8, .64) }, { ev: e('B', 9, .59) }, { ev: e('C', 9, .53) }, { ev: e('D', 8, .6) }]; assert.deepEqual([...stars(l)].map(x => x.ev.cat), ['A', 'B']); assert.equal(stars([]).size, 0);
 });
-test('no warning when nothing is wrong', () => assert.equal(evaluate(elite(), 'PTS', sure).warns.length, 0));
+test('no yellow warning when outside picks and our analysis agree, even with one small miss', () => {
+  const e = evaluate(elite({ spread: 14 }), 'PTS', sure); assert.equal(e.checks.find(c => c.label === 'Blowout risk is manageable').ok, false); assert.equal(e.verdict, 'best'); assert.equal(e.warning, null);
+});
