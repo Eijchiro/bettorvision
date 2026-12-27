@@ -286,3 +286,10 @@ test('a traded player is judged on the new team', () => {
   const p = elite(), O = evaluate(p, 'PTS', sure).side === 'over', on = (n, good) => evaluate({ ...p, games: p.games.map((x, i) => ({ ...x, team: i < n ? 't' : 'old', ...(i < n && !good ? { pts: O ? 0 : 60 } : {}) })) }, 'PTS', sure).bestChecks.find(c => c.label === 'Holds up with the new team');
   assert.equal(on(4, true).ok, true); assert.equal(on(4, false).ok, false); assert.equal(on(2, true).ok, false, 'two games is too few'); assert.equal(on(20, true).ok, true);
 });
+
+test('an outside projection counts for three hours after it was last listed, and a newer one replaces it', async () => {
+  const { remember } = await import('../server/guides.js'), pages = {}, H = 36e5, x = (player, line) => ({ player, cat: 'PTS', line }), n = r => r.rows.map(y => y.player + y.line).sort().join();
+  assert.equal(n(remember(pages, 'u', 'd1', [x('a', 1), x('b', 1)], 0)), 'a1,b1');
+  assert.equal(n(remember(pages, 'u', 'd1', [x('b', 2)], H)), 'a1,b2', 'a is no longer listed but still counts'); assert.equal(n(remember(pages, 'u', 'd1', null, 2 * H)), 'a1,b2', 'a failed page');
+  assert.equal(n(remember(pages, 'u', 'd1', [], 3.5 * H)), 'b2', 'a is too old now'); assert.equal(n(remember(pages, 'u', 'd2', null, 3.6 * H)), '', 'never from another day');
+});

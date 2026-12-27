@@ -44,7 +44,7 @@ export async function buildSlate(today = currentSlate()) {
   const [inj, covers, guides, ...next] = await Promise.all([
     attempt('ESPN injury report', sources, injuries, null),
     polite('covers', date, opens(games), v => v.status !== 'unavailable', () => coversPicks(date)).catch(e => ({ picks: [], status: 'unavailable', error: e.message })),
-    polite('guides', date, opens(games), v => !/failed/.test(v.status?.covers) && !/failed/.test(v.status?.bettingpros), () => outsideGuides(date)).catch(e => ({ all: [], status: { error: e.message } })),
+    polite('guides', date, opens(games), v => !/failed/.test(v.status?.covers) && !/failed/.test(v.status?.bettingpros) && !v.status?.missing, () => outsideGuides(date)).catch(e => ({ all: [], status: { error: e.message } })),
     ...[1, 2, 3, 4, 5, 6].map(n => scoreboard(addDays(date, n)).catch(() => [])),
   ]);
   sources.push({ name: 'ESPN schedule and box scores', status: missed.length ? 'partial' : 'ok', note: missed.length ? `${missed.length} items could not be loaded` : null, at: new Date().toISOString() });

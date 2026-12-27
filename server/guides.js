@@ -2,6 +2,7 @@
 import { get, pool } from './http.js';
 import { norm, category, decode } from './covers.js';
 import { SITES, siteGuides } from './sites.js';
+import { load, save } from './store.js';
 
 const COVERS = 'https://www.covers.com', LEAGUE = `${COVERS}/sport/basketball/nba/player-props`, BP = 'https://www.bettingpros.com/nba/picks/prop-bets';
 const BOOK = { draft: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', bet365: 'bet365', betrivers: 'BetRivers', thescore: 'theScore Bet', caesars: 'Caesars', betfanatics: 'Fanatics', hard: 'Hard Rock' };
@@ -31,26 +32,42 @@ export function parseBettingPros(html, date, url) {
   });
 }
 
+// These pages rotate which players they list and sometimes fail to load. A projection published today counts for three hours after it was last seen, and a newer one always replaces it.
+export function remember(pages, url, date, rows, now = Date.now()) {
+  const was = pages[url]?.date === date ? pages[url].rows : [], key = x => norm(x.player) + x.cat, fresh = new Set((rows ?? []).map(key));
+  const old = was.filter(x => !fresh.has(key(x)) && now - x.seen < 3 * 36e5), all = [...(rows ?? []).map(x => ({ ...x, seen: now })), ...old];
+  if (all.length) pages[url] = { date, rows: all }; else delete pages[url];
+  return { rows: all, old: old.length > 0 };
+}
+
 let kept = { at: 0 };
 export async function outsideGuides(date) {
   if (kept.date === date && Date.now() - kept.at < 30 * 6e4) return kept.value; // these pages change slowly, so ask at most twice an hour
+  const pages = await load('guide-pages', {}), failed = [], reused = []; let missing = 0;
+  const read = async (url, parse) => {
+    let rows = null; try { rows = parse(await get(url, { text: true, tries: 4 })); } catch (e) { failed.push(`${url.split('/').slice(-3).join('/')}: ${e.message}`); }
+    const got = remember(pages, url, date, rows); if (got.old) reused.push(url); if (rows === null && !got.old) { missing++; return null; } return got.rows;
+  };
   const keys = Object.keys(SITES), [covers, pros, ...sites] = await Promise.allSettled([
     (async () => {
-      const league = await get(LEAGUE, { text: true, tries: 2 }), day = new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-      const ids = [...new Set([...league.matchAll(/\/nba\/matchup\/(\d+)\/picks#props/g)].map(m => m[1]))].slice(0, 16);
-      const pages = await pool(ids, 3, id => { const url = `${COVERS}/sport/basketball/nba/matchup/${id}/picks`; return get(url, { text: true, tries: 2 }).then(h => [h, url]).catch(() => null); });
-      const ok = [[league, LEAGUE], ...pages.filter(Boolean)].filter(([h]) => h.includes(`, ${day} `) || h.includes(`${day},`)), m = new Map();
-      for (const [h, u] of ok) for (const x of parseProjections(h, u)) { const k = [norm(x.player), x.cat].join(); if (!m.get(k)?.books.length) m.set(k, x); }
+      const day = new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), at = id => `${COVERS}/sport/basketball/nba/matchup/${id}/picks`;
+      let ids = []; const cards = (h, u) => (h.includes(`, ${day} `) || h.includes(`${day},`) ? parseProjections(h, u) : []);
+      const league = await read(LEAGUE, h => { ids = [...new Set([...h.matchAll(/\/nba\/matchup\/(\d+)\/picks#props/g)].map(m => m[1]))].slice(0, 16); return cards(h, LEAGUE); });
+      const urls = new Set([...ids.map(at), ...Object.keys(pages).filter(u => u.includes('/matchup/') && pages[u].date === date)]);
+      const rest = await pool([...urls], 2, u => read(u, h => cards(h, u))), all = [league, ...rest]; if (all.every(x => x === null)) throw new Error(failed[0] ?? 'no pages');
+      const m = new Map(); for (const x of all.flatMap(l => l ?? [])) { const k = [norm(x.player), x.cat].join(); if (!m.get(k)?.books.length) m.set(k, x); }
       return [...m.values()];
     })(),
-    pool(Object.keys(PAGES), 2, k => get(`${BP}/${k}/`, { text: true, tries: 2 }).then(h => parseBettingPros(h, date, `${BP}/${k}/`).filter(x => x.cat === PAGES[k]), e => e))
-      .then(l => { const ok = l.filter(Array.isArray); if (!ok.length) throw l[0]; return ok.flat(); }),
+    pool(Object.keys(PAGES), 2, k => read(`${BP}/${k}/`, h => parseBettingPros(h, date, `${BP}/${k}/`).filter(x => x.cat === PAGES[k])))
+      .then(l => { if (l.every(x => x === null)) throw new Error(failed.at(-1) ?? 'no pages'); return l.flatMap(x => x ?? []); }),
     ...keys.map(k => siteGuides(k, date)),
   ]);
   const got = { covers, bettingpros: pros, ...Object.fromEntries(keys.map((k, i) => [k, sites[i]])) };
   const value = { all: Object.values(got).flatMap(x => x.value ?? []), status: Object.fromEntries(Object.entries(got).map(([k, x]) => [k, x.reason ? `failed: ${x.reason.message}` : x.value.length])) };
-  console.log('outside picks', JSON.stringify(value.status));
-  kept = { date, at: covers.value && pros.value ? Date.now() : 0, value };
+  for (const u of Object.keys(pages)) if (pages[u].date !== date) delete pages[u];
+  await save('guide-pages', pages); value.status.missing = missing;
+  console.log('outside picks', JSON.stringify(value.status), 'reused', reused.length, failed.length ? `failed pages: ${failed.join(' | ')}` : '');
+  kept = { date, at: covers.value && pros.value && !missing ? Date.now() : 0, value };
   return value;
 }
 

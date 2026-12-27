@@ -74,4 +74,5 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - That second kind may miss one Best check if it has a 55%+ chance or hit 9+ of 10 (both, for an under with a teammate newly out). Fewer than 8 of 10, injury listings, dropping minutes and coin flips are never allowed.
 - Teammate newly out or in doubt: the pick's record in this season's games without them is checked. 3+ games at 70%+ clears the warning, under 50% blocks Best, anything else shows the record in the warning.
 - Playing time: under 24 minutes only blocks overs. Minutes that vary for no clear reason are ignored. After a trade, minutes use the new team's games, and Best needs 3+ of them with at least half hitting.
+- Outside pages rotate which players they list. A projection counts for three hours after it was last listed, so a rotating list or a failed page does not flip ratings.
 - `stars`: the day's likeliest Best Bet, and any at 9+ of 10 with a 58%+ chance.
