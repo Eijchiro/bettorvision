@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -135,6 +135,12 @@ export function evaluate(p, cat, market, rules = RULES) {
   const of = p.opp?.form, scoring = parts.some(k => k !== 'reb'), hot = of && (of.w >= 7 || of.streak >= 4);
   const oppBad = !of || !scoring ? false : O ? of.rank <= rules.goodD || (hot && of.rank <= 15) : of.rank >= rules.badD;
   const record = of ? `${p.opp.abbr} won ${of.w} of the last ${of.n}${Math.abs(of.streak) >= 3 ? ` (${Math.abs(of.streak)} ${of.streak > 0 ? 'wins' : 'losses'} in a row)` : ''} with the No. ${of.rank} defense in that stretch` : 'No recent results for the opponent';
+  // The user's exception to the last-5 rule: 3 of 5 is fine when the 3 newest all hit and something changed right before them,
+  // either a teammate who is out tonight went out or the minutes moved this side's way. Too rare to test (a handful of cases in 43 nights).
+  const a3 = g.slice(0, 3), b3 = g.slice(3, 8), fresh = h5 === 3 && hit(a3) === 3 && b3.length >= 3, moved = (avg(a3.map(x => x.min)) - avg(b3.map(x => x.min))) * (O ? 1 : -1);
+  const since = !fresh ? null : (p.absences ?? []).find(x => a3.every(q => x.ids?.includes(q.id)) && b3.slice(0, 3).filter(q => !x.ids?.includes(q.id)).length >= 2)?.name;
+  const change = since ? `All 3 newest games hit, since ${since} went out` : fresh && moved >= 4 ? `All 3 newest games hit, with ${f1(moved)} ${O ? 'more' : 'fewer'} minutes a game` : null;
+  const last3 = avg(mins.slice(0, 3)), falling = O && last3 < rules.minTrend * am;
   const checks = [
     ['Hit rate', F.tier >= 2, `${O ? 'Over' : 'Under'} in ${F.h} of the last ${l10.length}`],
     ['Steady playing time', am >= rules.minMinutes && swing <= rules.maxMinSwing && !against, against ? `Minutes are ${drift > 0 ? 'up' : 'down'} ${f1(Math.abs(drift))} over the last 5 games, which works against the ${dir}` : `${f1(am)} minutes a game, varying by about ${f1(sd(mins))}`],
@@ -153,7 +159,9 @@ export function evaluate(p, cat, market, rules = RULES) {
   const bestChecks = [
     ['Hits at least 8 of 10', F.tier === 3, F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}`],
     // Learned from the December 26 misses and checked on 43 nights: streaks that hit in 3 or fewer of the last 5 won 47%, the rest 54%.
-    ['Still hitting in the last 5', F.lift || h5 >= Math.min(rules.bestLast5, l10.length), F.lift ? 'Judged on games with the same lineup as tonight' : `${h5} of the last 5`],
+    ['Still hitting in the last 5', F.lift || !!change || h5 >= Math.min(rules.bestLast5, l10.length), F.lift ? 'Judged on games with the same lineup as tonight' : change ?? `${h5} of the last 5`],
+    // Also from December 26: players whose last 3 games were already under 92% of their usual minutes had a big minutes drop 21% of the time (12% overall), and their overs hit 44% (55% otherwise).
+    ['Minutes are not dropping', !falling, `${f1(last3)} minutes over the last 3 games, ${f1(am)} over the last ${l10.length}`],
     ['Passes nearly every check', failed <= 1, failed ? `${failed} missed, 1 allowed` : 'All passed'],
     ['Backed by an outside pick, none against', yes > 0 && !no, yes + no ? `${yes} agree, ${no} disagree` : 'No outside pick on this prop'],
     ['Our projection agrees', gap > 0, checks.find(c => c.label === 'Our projection agrees').note],
@@ -180,6 +188,7 @@ export function evaluate(p, cat, market, rules = RULES) {
   if (help >= .03) pros.push(`${p.opp.abbr} allows ${Math.abs((allow - 1) * 100).toFixed(0)}% ${allow > 1 ? 'more' : 'fewer'} ${parts.map(k => PART[k]).join(' and ')} than average to ${p.posName}.`);
   const m5 = avg(g.slice(0, 5).map(x => x.min)), ms = avg(g.map(x => x.min));
   if (Math.abs(m5 - ms) >= 2.5) ((m5 > ms) === O ? pros : cons).push(`Minutes are ${m5 > ms ? 'up' : 'down'} lately: ${f1(m5)} over the last 5 against ${f1(ms)} for the season.`);
+  if (falling) cons.push(`Minutes are dropping: ${f1(last3)} over the last 3 games against ${f1(am)} over the last ${l10.length}.`);
   if (p.injury) cons.push(`${name} is on the injury report (${p.injury.status}).`);
   if (p.returning) cons.push(`${name} recently returned after missing games, so minutes could be limited.`);
   if (p.newAbsence?.length) (O ? pros : cons).push(`${p.newAbsence.map(x => x.name).join(' and ')} ${p.newAbsence.length > 1 ? 'are' : 'is'} newly out, which usually lifts teammates' numbers.`);

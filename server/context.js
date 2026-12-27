@@ -95,7 +95,7 @@ export function playerContext(S, pid, { gameId, teamId, oppId, oppAbbr, home, sp
     const d = k => avg(wo.map(g => g[k])) - avg(w.map(g => g[k]));
     const split = wo.length >= 3 && w.length >= 3 ? { games: wo.length, min: d('min'), pts: d('pts'), reb: d('reb'), ast: d('ast'), tpm: d('tpm') } : null;
     const last = mine.slice(0, 10), without = last.filter(g => !played.has(g.id)).length; // are the recent numbers mostly from games with this teammate?
-    absences.push({ id: r.id, name: r.name, split, games: wo.length });
+    absences.push({ id: r.id, name: r.name, split, games: wo.length, ids: last.filter(g => !played.has(g.id)).map(g => g.id) });
     if (last.length && without < last.length / 2) { newAbsence.push({ id: r.id, name: r.name }); if (split && Math.abs(split.min) > Math.abs(boost?.min ?? 0)) boost = split; }
   }
   // Regular teammates who missed at least two of this player's games, for the with/without filter.

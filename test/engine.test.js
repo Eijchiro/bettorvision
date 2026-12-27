@@ -234,3 +234,16 @@ test('lesson: a streak that is cooling off is not a Best Bet', () => {
   const cold = { ...p, games: p.games.map((g, i) => (i === 1 || i === 3 ? { ...g, pts: O ? 0 : 60 } : g)) }, c = evaluate(cold, 'PTS', sure);
   assert.equal(c.bestChecks.find(x => x.label === 'Still hitting in the last 5').ok, false); assert.notEqual(c.verdict, 'best');
 });
+
+test('lesson: an over with dropping minutes is not a Best Bet', () => {
+  const g = hits(8), f = o => evaluate(player({ games: g.map((x, i) => (i < 3 ? { ...x, ...o } : x)), guides: backed('over', 16.5) }), 'PTS', mk(16.5));
+  assert.equal(f({}).verdict, 'best'); const e = f({ min: 27 }); assert.notEqual(e.verdict, 'best'); assert.equal(e.bestChecks.find(c => c.label === 'Minutes are not dropping').ok, false);
+});
+test('3 of 5 counts when the 3 newest hit right after a change', () => {
+  const g = games(20, i => (i === 3 || i === 4 ? 14 : 20)), last = o => evaluate(player({ games: g, guides: backed('over', 16.5), ...o }), 'PTS', mk(16.5)).bestChecks.find(c => c.label === 'Still hitting in the last 5');
+  assert.equal(last({}).ok, false);
+  const mate = ids => ({ absences: [{ id: '9', name: 'Star', ids }] });
+  assert.equal(last(mate(['g0', 'g1', 'g2'])).ok, true); assert.match(last(mate(['g0', 'g1', 'g2'])).note, /since Star went out/);
+  assert.equal(last(mate(['g0', 'g1', 'g2', 'g3', 'g4', 'g5'])).ok, false, 'out long before, so nothing changed');
+  assert.equal(last({ games: g.map((x, i) => (i < 3 ? { ...x, min: 37 } : x)) }).ok, true);
+});
