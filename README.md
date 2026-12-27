@@ -70,10 +70,11 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 
 ### One Best Bet per player, warnings and stars
 - `limitBest`: one Best Bet per player (likeliest), a second only when one hit 9+ of 10 and the other 8+. The rest show as Strong. Locked picks count first.
-- An outside pick is no longer required. A yellow warning (`warning`) shows in two cases only: "AI analysis only" (no outside support, or more disagree than agree), and outside-backed picks our analysis does not like, with the reason.
-- That second kind may miss one Best check if it has a 55%+ chance or hit 9+ of 10 (both, for an under with a teammate newly out). Fewer than 8 of 10, injury listings, dropping minutes and coin flips are never allowed.
-- Teammate newly out or in doubt: the pick's record in this season's games without them is checked. 3+ games at 70%+ clears the warning, under 50% blocks Best, anything else shows the record in the warning.
-- Playing time: under 24 minutes only blocks overs. Minutes that vary for no clear reason are ignored. After a trade, minutes use the new team's games, and Best needs 3+ of them with at least half hitting.
+- Best needs at least a 60% chance (66% of those hit on 43 past nights, 58% below it), 8 of 10, and no other risk. 7 of 10 counts only when something changed right before the 3 newest hits (a teammate went out, minutes moved).
+- Last 5: at least 4 hits, or 3 when they are the 3 newest.
+- The one yellow warning is "AI analysis only" (no outside support, or more disagree than agree).
+- Teammate newly out or in doubt: blocks Best unless outside picks like it and it hit 70%+ in 3+ games without them.
+- Under 24 minutes only blocks overs. After a trade, Best needs 3+ games on the new team with at least half hitting.
 - Outside pages rotate which players they list. A projection counts for three hours after it was last listed, so a rotating list or a failed page does not flip ratings.
-- Last 5: at least 4 hits, or 3 when they are the 3 newest. 7 of 10 is enough for Best when the 3 newest hit and either the sportsbook's fair chance is 58%+ (41 of 58 on past nights) or something changed (a teammate went out, minutes moved).
-- `stars`: the day's likeliest Best Bet, and any at 9+ of 10 with a 58%+ chance.
+- Home also shows Strong picks (`picks.next`): the ten likeliest, one per player, never someone already in Best bets or with a losing record without a missing teammate (64% hit on past nights). They are not in the Best Bet record.
+- `stars`: the day's likeliest Best Bet, and any Best Bet at 9+ of 10.

@@ -87,7 +87,7 @@ const pages = {
     <section class="reel" aria-labelledby="h-best"><div class="reel-head"><h2 id="h-best">Best bets</h2>
       ${tonight(picks)}<div class="actions">${picks.length ? '<a class="btn cta" href="#best">See why</a>' : '<a class="btn cta" href="#finder">Open Prop finder</a>'}<span class="pan" hidden><button class="btn round" data-pan="-1" aria-label="Previous picks">${icon('prev')}</button><button class="btn round" data-pan="1" aria-label="More picks">${icon('next')}</button><button class="btn round" data-pause aria-pressed="${paused}" aria-label="Pause moving picks">${icon(paused ? 'play' : 'pause')}</button></span></div></div>
     ${picks.length ? `<div class="belt"><div class="track">${picks.map(x => snap(x, 0, starred.has(x))).join('')}</div></div>` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}<div class="page tight">${covered()}</div></section>
-    <div class="page">${foot()}</div></div>`;
+    ${strongPicks()}<div class="page">${foot()}</div></div>`;
   },
   games() {
     const days = [S.date, ...new Set(S.upcoming.map(g => g.date))], d = day ?? S.date, t = filt.team ?? '', all = d === S.date ? sortGames(S.games) : S.upcoming.filter(g => g.date === d);
@@ -223,6 +223,10 @@ const covered = () => {
 };
 const topPick = r => ({ p: P.get(r.id), ev: P.get(r.id).locked?.[r.cat] ?? P.get(r.id).props[r.cat] });
 const topPicks = () => [...S.picks.top.map(topPick), ...posted()];
+// The likeliest Strong picks that are not Best Bets, one per player, ten at most.
+const strongPicks = () => { const l = (S.picks.next ?? []).map(r => ({ p: P.get(r.id), ev: P.get(r.id).props[r.cat] })); return !l.length ? '' : `<section class="strongs" aria-labelledby="h-strong"><div class="page"><h2 id="h-strong">Strong picks</h2><p>High chance, but not quite a Best Bet.</p>
+  <div class="spicks">${l.map(({ p, ev }) => `<a class="spick" href="${solo(p, ev.cat)}">${face(p, 56)}<span class="sp-t"><span class="nm">${esc(p.name)}</span><b>${bet(ev, 1)}</b><small>${vs(p)}</small></span><span class="sp-n"><b class="mono">${Math.round(ev.chance * 100)}%</b><small class="mono">${ev.lineup?.lift ? `${ev.lineup.h}/${ev.lineup.n}` : `${ev.h10}/${ev.n10}`}</small></span></a>`).join('')}</div>
+  <p class="more"><a class="btn" href="#finder">See all in Prop finder</a></p></div></section>`; };
 const alertIcon = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.500 21h-21z" fill="#FFC21A" stroke="#7A5200" stroke-width="1.500" stroke-linejoin="round"/><path d="M12 9.500v5.500M12 17.700v.6" stroke="#3A2700" stroke-width="2.200" stroke-linecap="round"/></svg>';
 // A yellow warning only when it is our own call, or when outside picks like it and we do not.
 const cautions = ev => (ev.verdict === 'best' && ev.warning ? `<span class="cautions"><span class="caution">${alertIcon}${esc(ev.warning)}</span></span>` : '');

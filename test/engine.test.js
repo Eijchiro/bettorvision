@@ -16,11 +16,11 @@ test('too few games means no verdict', () => assert.equal(evaluate(player({ game
 const backed = (side, line) => ({ PTS: [{ source: 'a', kind: 'pick', side, line }] }); // one outside pick on this side
 const hits = (n, total = 20) => games(total, i => (i % 10 < n ? 20 : 14)); // the misses are the oldest of each 10
 const tier = (n, o = {}, m = mk(16.5)) => evaluate(player({ games: hits(n), guides: backed('over', m.line), ...o }), 'PTS', m);
-test('Strong needs 7 of 10 and Best needs 8 of 10, and 8 needs better than a coin flip', () => {
-  assert.equal(tier(7).verdict, 'strong'); assert.equal(tier(8, {}, mk(16.5, -130, 110)).verdict, 'best'); assert.equal(tier(10).verdict, 'best');
-  assert.ok(!['strong', 'best'].includes(tier(6, {}, mk(16.5, -250, 200)).verdict));  // the book likes it, the hit rate does not
-  assert.equal(tier(9, {}, mk(16.5, 130, -160)).verdict, 'best');                     // the book does not, but 9 of 10 is enough
-  assert.equal(tier(8, {}, mk(16.5, 130, -160)).verdict, 'strong');                   // 8 of 10 also needs better than a coin flip
+test('Best needs 8 of 10 and at least a 60% chance, even for a perfect streak', () => {
+  const good = mk(16.5, -190, 155);
+  assert.equal(tier(7).verdict, 'strong'); assert.equal(tier(7, {}, good).verdict, 'strong'); assert.equal(tier(8, {}, good).verdict, 'best'); assert.equal(tier(10, {}, good).verdict, 'best');
+  assert.ok(!['strong', 'best'].includes(tier(6, {}, mk(16.5, -250, 200)).verdict)); // the book likes it, the hit rate does not
+  assert.equal(tier(8, {}, mk(16.5, -125, 105)).verdict, 'strong'); assert.equal(tier(10, {}, mk(16.5, -110, -110)).verdict, 'strong', '10 of 10 below 60% is Strong');
 });
 test('Best needs our projection on the same side and enough games with the lineup', () => {
   const m = mk(14.5), up = (k, n) => evaluate(player({ ...lineupOf(k, n, 20), guides: backed('over', 14.5) }), 'PTS', m);
@@ -80,10 +80,9 @@ test('Covers articles are found with or without a weekday in the address', () =>
 const elite = o => player({ games: games(20, i => 21 + i % 3), opp: { abbr: 'OPP', pace: 1, allow: { pts: 1.05, reb: 1, ast: 1, tpm: 1 } }, guides: backed('over', 18.5), ...o });
 const sure = mk(18.5, -220, 180);
 test('Best needs every safety check', () => { const e = evaluate(elite(), 'PTS', sure); assert.equal(e.verdict, 'best'); assert.ok(e.bestChecks.every(c => c.ok)); });
-test('a teammate in doubt blocks Best, unless outside picks back a 9 of 10', () => {
+test('a teammate in doubt blocks Best, even with outside support', () => {
   const q = [{ id: '9', name: 'Big Star' }], f = o => evaluate(elite({ questionable: q, ...o }), 'PTS', sure);
-  assert.equal(f({ guides: {} }).verdict, 'strong'); const e = f({}); assert.ok(e.h10 >= 9); assert.equal(e.verdict, 'best'); assert.equal(e.warning, 'Star might not play: no games without yet');
-  assert.notEqual(f({ injury: { status: 'Day-To-Day' } }).verdict, 'best', 'an injured player is never forgiven');
+  for (const o of [{ guides: {} }, {}, { injury: { status: 'Day-To-Day' } }]) assert.notEqual(f(o).verdict, 'best'); assert.equal(f({}).verdict, 'strong');
 });
 test('moving the line moves the chance the right way, from the listed odds', () => {
   const p = elite({ markets: { PTS: sure } }), c = l => { const e = evaluate(p, 'PTS', { line: l }); return e.lean === 'over' ? e.chance : 1 - e.chance; };
@@ -223,7 +222,7 @@ test('top option note: splits by the missing star, and stays quiet when nothing 
   for (const n of [6, 7, 8]) assert.equal(tier(n, { option: o }).verdict, tier(n).verdict);
 });
 test('lesson: a Best Bet under is not allowed when a teammate is newly out', () => {
-  const g = games(20, i => (i % 10 < 8 ? 12 : 20)), out = [{ id: '9', name: 'Star' }], f = o => evaluate(player({ games: g, guides: backed('under', 16.5), ...o }), 'PTS', mk(16.5, 110, -130));
+  const g = games(20, i => (i % 10 < 8 ? 12 : 20)), out = [{ id: '9', name: 'Star' }], f = o => evaluate(player({ games: g, guides: backed('under', 16.5), ...o }), 'PTS', mk(16.5, 155, -190));
   assert.equal(f({}).verdict, 'best'); const e = f({ newAbsence: out }); assert.notEqual(e.verdict, 'best'); assert.equal(e.lean, 'under');
 });
 test('loss review states what the box score shows', async () => {
@@ -240,16 +239,16 @@ test('lesson: a streak that is cooling off is not a Best Bet by itself', () => {
   const p = elite(), e = evaluate(p, 'PTS', sure), O = e.side === 'over';
   assert.ok(e.bestChecks.some(c => c.label === 'Still hitting in the last 5' && c.ok));
   const cold = { ...p, games: p.games.map((g, i) => (i === 1 || i === 3 ? { ...g, pts: O ? 0 : 60 } : g)) }, c = evaluate(cold, 'PTS', sure);
-  assert.equal(c.bestChecks.find(x => x.label === 'Still hitting in the last 5').ok, false); assert.equal(c.verdict, 'best'); assert.equal(c.warning, 'Only 3 of the last 5', 'outside picks like it, so it is allowed with the reason');
+  assert.equal(c.bestChecks.find(x => x.label === 'Still hitting in the last 5').ok, false); assert.notEqual(c.verdict, 'best');
   assert.notEqual(evaluate({ ...cold, guides: {} }, 'PTS', sure).verdict, 'best', 'never on our own analysis alone');
 });
 
 test('lesson: an over with dropping minutes is not a Best Bet', () => {
-  const g = hits(8), f = o => evaluate(player({ games: g.map((x, i) => (i < 3 ? { ...x, ...o } : x)), guides: backed('over', 16.5) }), 'PTS', mk(16.5, -130, 110));
+  const g = hits(8), f = o => evaluate(player({ games: g.map((x, i) => (i < 3 ? { ...x, ...o } : x)), guides: backed('over', 16.5) }), 'PTS', mk(16.5, -190, 155));
   assert.equal(f({}).verdict, 'best'); const e = f({ min: 27 }); assert.notEqual(e.verdict, 'best'); assert.equal(e.bestChecks.find(c => c.label === 'Minutes are not dropping').ok, false);
 });
 test('dropping minutes block even 9 of 10', () => {
-  const e = evaluate(player({ games: hits(9).map((x, i) => (i < 3 ? { ...x, min: 27 } : x)), guides: backed('over', 16.5) }), 'PTS', mk(16.5, -130, 110));
+  const e = evaluate(player({ games: hits(9).map((x, i) => (i < 3 ? { ...x, min: 27 } : x)), guides: backed('over', 16.5) }), 'PTS', mk(16.5, -190, 155));
   assert.equal(e.h10, 9); assert.notEqual(e.verdict, 'best');
 });
 test('3 of 5 counts when the 3 newest all hit, with or without a known change', () => {
@@ -257,11 +256,10 @@ test('3 of 5 counts when the 3 newest all hit, with or without a known change', 
   assert.equal(last({}).ok, true); assert.match(last({}).note, /3 newest all hit/); assert.equal(last({ games: games(20, i => (i === 1 || i === 3 ? 14 : 20)) }).ok, false, 'a miss among the 3 newest');
   assert.match(last({ absences: [{ id: '9', name: 'Star', ids: ['g0', 'g1', 'g2'] }] }).note, /since Star went out/);
 });
-test('7 of 10 can be Best only when the 3 newest hit and the odds or a change back it', () => {
-  const f = (miss, m, o = {}) => evaluate(player({ games: games(20, i => (miss.includes(i) ? 14 : 24)), guides: backed('over', 16.5), ...o }), 'PTS', m), often = e => e.bestChecks.find(c => c.label === 'Hits often enough').ok, high = mk(16.5, -170, 140), even = mk(16.5);
-  assert.equal(f([3, 6, 8], high).h10, 7); assert.equal(often(f([3, 6, 8], high)), true); assert.equal(f([3, 6, 8], high).verdict, 'best');
-  assert.equal(often(f([3, 6, 8], even)), false, 'even odds'); assert.equal(often(f([1, 6, 8], high)), false, 'one of the 3 newest missed'); assert.equal(often(f([3, 6, 8, 9], high)), false, '6 of 10');
-  assert.equal(often(f([3, 4, 8], even, { absences: [{ id: '9', name: 'Star', ids: ['g0', 'g1', 'g2'] }] })), true, 'a teammate went out');
+test('7 of 10 can be Best only when something changed right before the 3 newest hits', () => {
+  const f = (miss, m, o = {}) => evaluate(player({ games: games(20, i => (miss.includes(i) ? 14 : 24)), guides: backed('over', 16.5), ...o }), 'PTS', m), often = e => e.bestChecks.find(c => c.label === 'Hits often enough').ok, high = mk(16.5, -190, 155), mate = { absences: [{ id: '9', name: 'Star', ids: ['g0', 'g1', 'g2'] }] };
+  assert.equal(f([3, 6, 8], high).h10, 7); assert.equal(f([3, 6, 8], high).verdict, 'strong', 'good odds alone are not enough');
+  const c = f([3, 4, 8], high, mate); assert.equal(often(c), true); assert.equal(c.verdict, 'best'); assert.equal(often(f([1, 4, 8], high, mate)), false, 'one of the 3 newest missed'); assert.equal(often(f([3, 4, 8, 9], high, mate)), false, '6 of 10');
 });
 
 test('one Best Bet per player, a second only for 9 and 8 of 10, and locked picks come first', async () => {
@@ -270,16 +268,16 @@ test('one Best Bet per player, a second only for 9 and 8 of 10, and locked picks
   assert.deepEqual(run([e('PTS', 8, .55), e('3PM', 8, .6)]), ['3PM']);
   assert.deepEqual(run([e('3PM', 8, .6), e('PR', 9, .52), e('PRA', 9, .5), e('PA', 9, .48)]), ['3PM', 'PR']);
   assert.deepEqual(run([e('3PM', 8, .7)], { PTS: e('PTS', 8, .53) }), [], 'the locked pick is the one');
-  const l = [{ ev: e('A', 8, .64) }, { ev: e('B', 9, .59) }, { ev: e('C', 9, .53) }, { ev: e('D', 8, .6) }]; assert.deepEqual([...stars(l)].map(x => x.ev.cat), ['A', 'B']); assert.equal(stars([]).size, 0);
+  const l = [{ ev: e('A', 8, .64) }, { ev: e('B', 9, .61) }, { ev: e('D', 8, .6) }]; assert.deepEqual([...stars(l)].map(x => x.ev.cat), ['A', 'B']); assert.equal(stars([]).size, 0);
 });
 test('no yellow warning when outside picks and our analysis agree, even with one small miss', () => {
   const e = evaluate(elite({ spread: 14 }), 'PTS', sure); assert.equal(e.checks.find(c => c.label === 'Blowout risk is manageable').ok, false); assert.equal(e.verdict, 'best'); assert.equal(e.warning, null);
 });
 
-test('games without the missing teammate decide: proven clears the warning, a bad record blocks it', () => {
+test('a teammate out is fine only when the pick held up in 3+ games without them', () => {
   const run = (k, n, key = 'questionable') => { const p = elite(), O = evaluate(p, 'PTS', sure).side === 'over', g = p.games.map((x, i) => (i >= 12 && i < 12 + n ? { ...x, pts: (i - 12 < k) === O ? 60 : 0 } : x)); return evaluate({ ...p, games: g, [key]: [{ id: '9', name: 'Big Star', wo: g.slice(12, 12 + n).map(x => x.id) }] }, 'PTS', sure); };
   const good = run(4, 4); assert.equal(good.verdict, 'best'); assert.equal(good.warning, null); assert.ok(good.pros.some(x => /4 of 4 games without Star/.test(x)));
-  assert.equal(run(2, 2).warning, 'Star might not play: 2 of 2 without'); assert.notEqual(run(1, 4).verdict, 'best'); assert.notEqual(run(1, 4, 'newAbsence').verdict, 'best');
+  assert.notEqual(run(2, 2).verdict, 'best', 'two games are too few'); assert.notEqual(run(1, 4).verdict, 'best'); assert.notEqual(run(1, 4, 'newAbsence').verdict, 'best');
 });
 test('low minutes block an over but not an under', () => {
   const low = (side, pts, m) => evaluate(player({ games: games(20, i => pts, 20), guides: backed(side, 16.5) }), 'PTS', m).checks.find(c => c.label === 'Enough playing time').ok;

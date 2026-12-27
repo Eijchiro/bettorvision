@@ -123,7 +123,7 @@ export async function buildSlate(today = currentSlate()) {
   if (!process.env.HOSTED) await logOutside(date, players, games, history, START).catch(e => console.error('outside log', e.message));
   return { date, today, builtAt: new Date().toISOString(), games, upcoming: next.flat().filter(g => g.seasonType === 2),
     players: players.map(({ games: l, research, ...p }) => ({ ...p, guides: anonymous(p.guides), log: l.map(packGame) })),
-    picks: { top: top.map(ref), strong: passed.map(ref) },
+    picks: { top: top.map(ref), strong: passed.map(ref), next: strong.filter(x => !top.some(t => t.p.id === x.p.id) && x.ev.bestChecks.find(c => c.label === 'Holds up without a missing teammate')?.ok !== false).slice(0, 10).map(ref) },
     injuries: inj, tracked, parlays, early: Date.now() < opens(games), coverage };
 }
 

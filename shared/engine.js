@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .52, bookChance: .58, softChance: .55, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .6, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -95,10 +95,10 @@ export function limitBest(p) {
     if (!kept.length || (kept.length === 1 && pair(kept[0], e))) kept.push(e); else e.verdict = 'strong';
   }
 }
-// Stars go to the likeliest Best Bet of the day, and to any that hit 9 or 10 of 10 with at least a 58% chance. On 43 past nights those hit 72% and 65%.
+// Stars go to the likeliest Best Bet of the day, and to any that hit 9 or 10 of 10. On 43 past nights the likeliest one hit 72%.
 export function stars(list) {
   const best = list.filter(x => x.ev.verdict === 'best' && x.ev.chance != null), top = Math.max(...best.map(x => x.ev.chance));
-  return new Set(best.filter(x => x.ev.chance === top || (x.ev.h10 >= 9 && x.ev.chance >= .58)));
+  return new Set(best.filter(x => x.ev.chance === top || x.ev.h10 >= 9));
 }
 // Chance of going over a line. It starts from the sportsbook's own odds (moved to this line if the user changed it), then our projection and any
 // new-team record nudge it. The weights were fitted on games to December 5 and checked on later ones: picks called 60-65% hit 63%.
@@ -152,8 +152,7 @@ export function evaluate(p, cat, market, rules = RULES) {
   // The user's exception to the last-5 rule: 3 of 5 is fine when the 3 newest all hit and something changed right before them,
   // either a teammate who is out tonight went out or the minutes moved this side's way. Too rare to test (a handful of cases in 43 nights).
   const a3 = g.slice(0, 3), b3 = g.slice(3, 8), fresh = h5 === 3 && hit(a3) === 3 && b3.length >= 3, moved = (avg(a3.map(x => x.min)) - avg(b3.map(x => x.min))) * (O ? 1 : -1);
-  // The user's rule, checked on 43 nights: 7 of 10 is enough when the 3 newest games all hit and the sportsbook gives it 58%+ (41 of 58 hit), or something changed for him.
-  const last3hit = hit(a3) === 3, io = implied(base?.over), iu = implied(base?.under), book = base?.over != null && base?.under != null && line === base.line ? (O ? io : iu) / (io + iu) : null;
+  const last3hit = hit(a3) === 3;
   const since = !fresh ? null : (p.absences ?? []).find(x => a3.every(q => x.ids?.includes(q.id)) && b3.slice(0, 3).filter(q => !x.ids?.includes(q.id)).length >= 2)?.name;
   const change = since ? `All 3 newest games hit, since ${since} went out` : fresh && moved >= 4 ? `All 3 newest games hit, with ${f1(moved)} ${O ? 'more' : 'fewer'} minutes a game` : null;
   // How this side did in games without a teammate who is newly out or may sit.
@@ -177,15 +176,15 @@ export function evaluate(p, cat, market, rules = RULES) {
       p.injury ? `Listed as ${p.injury.status}` : p.returning ? 'Recently back after missing games' : p.newAbsence?.length ? `${p.newAbsence.map(x => x.name).join(', ')} newly out, which usually means more work` : 'Not on the injury report'],
   ].map(([label, ok, note]) => ({ label, ok, note }));
   const ok = l => checks.find(c => c.label === l).ok, failed = checks.filter(c => !c.ok && c.label !== 'Hit rate').length;
-  const seven = l10.length >= rules.minGames && h10 === 7 && last3hit && (!!change || book >= rules.bookChance);
+  const seven = l10.length >= rules.minGames && h10 === 7 && last3hit && !!change; // 7 of 10 only counts when something changed right before the 3 newest hits
   const bestChecks = [
-    ['Hits often enough', F.tier === 3 || seven, F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}${seven && F.tier < 3 ? `, allowed: the 3 newest hit and ${change ? 'something changed' : `the odds give it ${Math.round(book * 100)}%`}` : ''}`],
+    ['Hits often enough', F.tier === 3 || seven, F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}${seven && F.tier < 3 ? `, allowed: ${change[0].toLowerCase() + change.slice(1)}` : ''}`],
     // Learned from the December 26 misses and checked on 43 nights: streaks that hit in 3 or fewer of the last 5 won 47%, the rest 54%.
     ['Still hitting in the last 5', F.lift || !!change || h5 >= Math.min(rules.bestLast5, l10.length) || (h5 === 3 && last3hit), F.lift ? 'Judged on games with the same lineup as tonight' : change ?? `${h5} of the last 5${h5 === 3 && last3hit ? ', and the 3 newest all hit' : ''}`],
     // Also from December 26: players whose last 3 games were already under 92% of their usual minutes had a big minutes drop 21% of the time (12% overall), and their overs hit 44% (55% otherwise).
     ['Minutes are not dropping', !falling, `${f1(last3)} minutes over the last 3 games, ${f1(am)} over the last ${l10.length}`],
-    // On 43 nights: 8 of 10 with a chance under 52% hit 49%, but 9 or 10 of 10 still hit 61% there, so a streak that strong is exempt (the user's idea).
-    ['Better than a coin flip', chance >= rules.bestChance || h10 >= 9, chance >= rules.bestChance ? `${Math.round(chance * 100)}% chance` : `${Math.round(chance * 100)}% chance${h10 >= 9 ? `, allowed because it hit ${h10} of the last ${l10.length}` : ''}`],
+    // The user's cutoff, checked on 43 nights: Best Bets at 60% or more hit 66%, the ones below it 58%.
+    ['At least a 60% chance', chance >= rules.bestChance, `${Math.round(chance * 100)}% chance`],
     ['Passes nearly every check', failed <= 1, failed ? `${failed} missed, 1 allowed` : 'All passed'],
     ['Our projection agrees', gap > 0, checks.find(c => c.label === 'Our projection agrees').note],
     // Learned from the December 25 misses and checked on the season: unders that hit 8+ of 10 won 50% with a teammate newly out, 56% without.
@@ -197,10 +196,9 @@ export function evaluate(p, cat, market, rules = RULES) {
   ].map(([label, ok, note]) => ({ label, ok, note }));
   // A lineup pick rests on fewer games, so it may miss only one check.
   let level = F.tier >= 2 ? (failed <= (F.lift ? 1 : 2) ? 2 : failed <= 3 ? 1 : 0) : F.tier === 1 && failed <= 2 ? 1 : 0;
-  // Outside picks like it but our analysis does not: allowed when only one Best check fails and it has a 55%+ chance or hit 9 or 10 of 10 (such picks hit about 60% on past nights).
-  // An under with a teammate newly out needs both (53% otherwise). Fewer than 8 of 10, injuries, dropping minutes and coin flips are never allowed.
-  const missedBest = bestChecks.filter(c => !c.ok).map(c => c.label), soft = missedBest[0], likely = chance >= rules.softChance, nine = h10 >= 9;
-  const forgiven = missedBest.length === 1 && !p.injury && !p.returning && yes > no && (soft === 'Healthy and settled' ? likely && nine : ['No teammate in doubt', 'Our projection agrees', 'Passes nearly every check', 'Still hitting in the last 5'].includes(soft) && (likely || nine));
+  // A teammate out or in doubt is fine only when the pick held up in at least 3 games without them and outside picks like it too. No other miss is allowed.
+  const missedBest = bestChecks.filter(c => !c.ok).map(c => c.label), mates = [...gone, ...doubt];
+  const forgiven = missedBest.length > 0 && missedBest.every(x => ['Healthy and settled', 'No teammate in doubt'].includes(x)) && !p.injury && !p.returning && yes > no && mates.length > 0 && mates.every(proven);
   if (no > yes) level = Math.min(level, 1);
   if (!missedBest.length || forgiven) level = 3; // our own analysis can stand alone, and is labelled when it does
   if (p.injury) level = Math.min(level, 1);
@@ -242,14 +240,8 @@ export function evaluate(p, cat, market, rules = RULES) {
   if (yes) pros.splice(1, 0, `${yes} of ${yes + no} outside ${yes + no > 1 ? 'opinions agree' : 'opinion agrees'} with the ${dir}.`);
   if (no) cons.unshift(`${no} of ${yes + no} outside ${yes + no > 1 ? 'opinions prefer' : 'opinion prefers'} the ${O ? 'under' : 'over'}.`);
 
-  // Yellow warning on a Best Bet, in two cases only: our analysis stands alone, or outside picks like it and we do not (with the reason it might miss).
-  // No warning once the pick has held up in at least 3 games without that teammate (70% or better).
-  const open_ = (l, word) => { const x = l.find(x => !proven(x)); return x ? `${x.name} ${word}: ${x.n ? `${x.k} of ${x.n} without` : 'no games without yet'}` : null; }, aiOnly = !yes || no > yes;
-  const spot = { 'Enough playing time': 'Low minutes', 'Same lineup as tonight': 'Worse with this lineup', 'Outside picks': 'Outside picks disagree', 'Season form agrees': 'Weaker over the season', 'Matchup is not against it': 'Tough matchup',
-    'Opponent form': `${p.opp?.abbr} defending ${O ? 'well' : 'badly'}`, 'Blowout risk is manageable': 'Possible blowout', 'Our projection agrees': `We project ${f1(pr.mean)}`, 'Sportsbook odds': 'Odds are against it', 'Health and lineup are clear': 'Lineup just changed' };
-  const warning = verdict !== 'best' ? null : aiOnly ? 'AI analysis only' : !forgiven ? null
-    : soft === 'No teammate in doubt' ? open_(doubt, 'might not play') : soft === 'Healthy and settled' ? open_(gone, 'out') : soft === 'Still hitting in the last 5' ? `Only ${h5} of the last 5`
-    : spot[checks.find(c => !c.ok && c.label !== 'Hit rate')?.label] ?? 'Mixed signs';
+  // The one yellow warning on a Best Bet: our analysis stands alone, or more outside picks disagree than agree. Picks with any other risk are not Best Bets.
+  const aiOnly = !yes || no > yes, warning = verdict === 'best' && aiOnly ? 'AI analysis only' : null;
 
   const lead_ = F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}`, missed = checks.filter(c => !c.ok && c.label !== 'Hit rate').map(c => c.label.toLowerCase());
   const headline = verdict === 'avoid' ? `The ${trap} hit in ${trap === 'over' ? over10 : l10.length - over10} of the last ${l10.length}, but it fails on ${p.injury ? 'health' : missed.slice(0, 3).join(', ')}.`
