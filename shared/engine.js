@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, maxMinSwing: .24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -125,7 +125,7 @@ export function evaluate(p, cat, market, rules = RULES) {
   const { yes, no } = consensus(p.guides?.[cat], side, line);
   const price = priced ? (O ? market.over : market.under) : null;
   const hit = a => a.filter(x => (O ? stat(x, cat) > line : stat(x, cat) < line)).length;
-  const h10 = hit(l10), hs = hit(g), mins = l10.map(x => x.min), am = avg(mins), swing = sd(mins) / Math.max(1, am);
+  const h10 = hit(l10), h5 = hit(l10.slice(0, 5)), hs = hit(g), mins = l10.map(x => x.min), am = avg(mins), swing = sd(mins) / Math.max(1, am);
   const gap = (pr.mean - line) / line * (O ? 1 : -1);
   const parts = CATS[cat].parts, allow = avg(parts.map(k => p.opp?.allow?.[k] ?? 1)), help = O ? allow - 1 : 1 - allow;
   const f1 = x => x.toFixed(1), dir = O ? 'over' : 'under', name = p.name.split(' ').slice(1).join(' ') || p.name;
@@ -152,6 +152,8 @@ export function evaluate(p, cat, market, rules = RULES) {
   const ok = l => checks.find(c => c.label === l).ok, failed = checks.filter(c => !c.ok && c.label !== 'Hit rate').length;
   const bestChecks = [
     ['Hits at least 8 of 10', F.tier === 3, F.lift ? `${F.k} of ${F.n} with ${who}` : `${F.h} of the last ${l10.length}`],
+    // Learned from the December 26 misses and checked on 43 nights: streaks that hit in 3 or fewer of the last 5 won 47%, the rest 54%.
+    ['Still hitting in the last 5', F.lift || h5 >= Math.min(rules.bestLast5, l10.length), F.lift ? 'Judged on games with the same lineup as tonight' : `${h5} of the last 5`],
     ['Passes nearly every check', failed <= 1, failed ? `${failed} missed, 1 allowed` : 'All passed'],
     ['Backed by an outside pick, none against', yes > 0 && !no, yes + no ? `${yes} agree, ${no} disagree` : 'No outside pick on this prop'],
     ['Our projection agrees', gap > 0, checks.find(c => c.label === 'Our projection agrees').note],

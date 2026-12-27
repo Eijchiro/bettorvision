@@ -52,6 +52,7 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - Ratings (`evaluate` in `shared/engine.js`): Strong needs a hit in 7+ of the last 10, Best 8+. The one exception is a clear lineup effect: 70%+ (Best: 80%+ in 5+ games) in at least 4 games with tonight's lineup, and at least 30 points better than in other games.
 - Every other criterion then counterchecks it: outside picks, season form, minutes, position matchup, the opponent's last 10 games (record, streak, defense), blowout risk, our projection, sportsbook odds, health. Strong may miss two (one for lineup picks), Best one. The odds can never block a pick alone.
 - "Top option tonight" / "More shots tonight" (`topOption`) compares a player's numbers with and without a top-three shooter who is newly out. Information only: points overs hit 34 of 80 for new top options.
+- Lesson from December 26, checked on 43 past nights: a Best Bet must have hit in at least 4 of the last 5, unless it rests on tonight's lineup. Each pick's chance is now saved, so later reviews can check it.
 - Lesson from December 25, checked on the season: an under cannot be a Best Bet when a teammate is newly out. Each losing Best Bet gets a box-score review (`lossReview`).
 - A Best Bet is locked for the day in Best bets at the line it was picked at. Prop finder shows the live line. Any injury listing before the start pulls it (not counted in the record) until the player is cleared.
 - "Bigger role lately" (`biggerRole`) is shown for information only; it failed the replay as a reason to upgrade.

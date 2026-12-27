@@ -153,7 +153,7 @@ export async function track(date, shown, games, history, hurt = new Map()) {
     const x = before.get(key({ id: p.id, cat: ev.cat, side: ev.side }));
     const { ev: _, ...was } = x ?? {};
     // A pick that only now becomes a Best Bet is saved at today's line, not at the line of its earlier, lower rating.
-    keep.push(x && !(ev.verdict === 'best' && top) ? { ...was, tier: ev.verdict, top, ...(top && { ev: x.ev ?? ev }) } : { date, gameId: p.gameId, id: p.id, name: p.name, team: p.team, opp: p.opp.abbr, tier: ev.verdict, cat: ev.cat, side: ev.side, line: ev.line, price: ev.price, savedAt: new Date().toISOString(), top, ...(top && { ev }) });
+    keep.push(x && !(ev.verdict === 'best' && top) ? { ...was, tier: ev.verdict, top, ...(top && { ev: x.ev ?? ev }) } : { date, gameId: p.gameId, id: p.id, name: p.name, team: p.team, opp: p.opp.abbr, tier: ev.verdict, cat: ev.cat, side: ev.side, line: ev.line, price: ev.price, chance: ev.chance, savedAt: new Date().toISOString(), top, ...(top && { ev }) });
   }
   for (const x of stuck) if (hurt.has(x.id)) x.pulled = hurt.get(x.id); else delete x.pulled;
   for (const x of keep) {

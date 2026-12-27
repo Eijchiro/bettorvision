@@ -14,7 +14,7 @@ test('implied probability handles both price signs', () => { assert.equal(implie
 test('no line means no verdict', () => { const e = evaluate(player(), 'PTS', null); assert.equal(e.verdict, 'none'); assert.equal(e.side, null); });
 test('too few games means no verdict', () => assert.equal(evaluate(player({ games: games(4, () => 20) }), 'PTS', mk(10.5)).verdict, 'none'));
 const backed = (side, line) => ({ PTS: [{ source: 'a', kind: 'pick', side, line }] }); // one outside pick on this side
-const hits = (n, total = 20) => games(total, i => (i % 10 < n ? 20 : 14));
+const hits = (n, total = 20) => games(total, i => (i % 10 < n ? 20 : 14)); // the misses are the oldest of each 10
 const tier = (n, o = {}, m = mk(16.5)) => evaluate(player({ games: hits(n), guides: backed('over', m.line), ...o }), 'PTS', m);
 test('Strong needs 7 of 10 and Best needs 8 of 10, whatever the odds say', () => {
   assert.equal(tier(7).verdict, 'strong'); assert.equal(tier(8).verdict, 'best'); assert.equal(tier(10).verdict, 'best');
@@ -226,4 +226,11 @@ test('loss review states what the box score shows', async () => {
   const w = lossReview({ id: '1', gameId: 'z', date: '2026-12-25', cat: 'PTS', side: 'under', line: 24.5, result: 32, warned: ['Star newly out'] }, h).join(' ');
   assert.match(w, /warning: Star newly out/); assert.match(w, /36 minutes, usually 30/); assert.match(w, /32 points, usually 20, on a normal 15 shots, so mostly hot shooting/);
   assert.equal(lossReview({ id: '1', gameId: 'none', date: '2026-12-25', cat: 'PTS', result: 1 }, h), null);
+});
+
+test('lesson: a streak that is cooling off is not a Best Bet', () => {
+  const p = elite(), e = evaluate(p, 'PTS', sure), O = e.side === 'over';
+  assert.ok(e.bestChecks.some(c => c.label === 'Still hitting in the last 5' && c.ok));
+  const cold = { ...p, games: p.games.map((g, i) => (i === 1 || i === 3 ? { ...g, pts: O ? 0 : 60 } : g)) }, c = evaluate(cold, 'PTS', sure);
+  assert.equal(c.bestChecks.find(x => x.label === 'Still hitting in the last 5').ok, false); assert.notEqual(c.verdict, 'best');
 });
