@@ -58,7 +58,8 @@ export async function trackParlays({ date, games, pool, spare = [], history, hur
       (now >= open ? mine : early).push({ date, legs: c.pick.map(toLeg), savedAt: new Date(now).toISOString() });
     }
   }
-  if (!early.length && !mine.some(x => !x.pulled)) { const f = fallback(spare); if (f) (now >= open ? mine : early).push({ date, legs: f.map(toLeg), risky: true, savedAt: new Date(now).toISOString() }); }
+  if (!early.length && !mine.some(x => !x.pulled)) { const f = fallback(spare.filter(x => !x.p.questionable?.length)) ?? fallback(spare); // a teammate in doubt is a last resort, an injured player never is
+    if (f) (now >= open ? mine : early).push({ date, legs: f.map(toLeg), risky: true, savedAt: new Date(now).toISOString() }); }
   const keep = [...all.filter(x => x.date !== date), ...mine];
   for (const x of keep) if (!x.pulled && x.win == null && !x.void) { for (const l of x.legs) settle(Object.assign(l, { date: x.date }), date, of, history); for (const l of x.legs) delete l.date; gradeParlay(x); }
   await save('parlays', keep);

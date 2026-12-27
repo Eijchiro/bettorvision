@@ -118,7 +118,7 @@ export async function buildSlate(today = currentSlate()) {
   const isTop = new Set(top.map(x => x.p.id + x.ev.cat));
   const hurt = new Map(players.filter(p => p.injury).map(p => [p.id, p.injury.status]));
   const tracked = await track(date, rated.map(x => ({ ...x, top: isTop.has(x.p.id + x.ev.cat) })), games, history, hurt);
-  const parlays = await trackParlays({ date, games, pool: legs, spare: players.flatMap(p => Object.values(p.props).filter(e => e.verdict !== 'avoid' && e.side && e.chance != null).map(ev => ({ p, ev }))).filter(x => open(x) && fit(x)), history, hurt, open: opens(games) });
+  const parlays = await trackParlays({ date, games, pool: legs, spare: players.flatMap(p => Object.values(p.props).filter(e => e.verdict !== 'avoid' && e.side && e.chance != null).map(ev => ({ p, ev }))).filter(x => open(x) && !x.p.injury), history, hurt, open: opens(games) });
   if (!process.env.HOSTED) await logOutside(date, players, games, history, START).catch(e => console.error('outside log', e.message));
   return { date, today, builtAt: new Date().toISOString(), games, upcoming: next.flat().filter(g => g.seasonType === 2),
     players: players.map(({ games: l, research, ...p }) => ({ ...p, guides: anonymous(p.guides), log: l.map(packGame) })),

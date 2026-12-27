@@ -30,6 +30,8 @@ test('parlays: a day is never empty when there are lines, and the fallback is ma
   const t = (await go()).today; assert.deepEqual([ids(t), t[0].risky], [['8+9'], true]); assert.equal((await go()).today.length, 1, 'only one');
   const up = await go({ pool: [mk('1', 'a', 'best', .6), mk('2', 'b', 'strong', .6)] }); assert.equal(up.today.length, 2, 'a real one is still added later');
   assert.deepEqual(fallback(spare.slice(0, 2)).map(x => x.p.id), ['8', '7'], 'one game on the slate'); assert.equal(fallback([]), null);
+  const doubt = x => ({ ...x, p: { ...x.p, questionable: [{ name: 'Mate' }] } }), only = o => trackParlays({ date: '2027-02-03', games, pool: [], history: { games: {} }, open: N + 1, now: N, ...o });
+  assert.deepEqual(ids((await only({ spare: [doubt(spare[1]), doubt(spare[2])] })).today), ['8+9'], 'teammates in doubt everywhere: still one'); assert.deepEqual(ids((await only({ spare: [doubt(spare[1]), spare[0], spare[2]] })).today), ['7+9'], 'players without that doubt come first');
 });
 test('your own parlay: Strong, Good, Consider, Bad or Avoid', async () => {
   const { rateParlay, takeSide } = await import('../shared/engine.js'), at = (...l) => rateParlay(l)?.level ?? null, A = mk('1', 'a', 'best', .6), B = mk('2', 'b', 'strong', .6), L = mk('3', 'c', 'consider', .55), M = mk('4', 'd', 'consider', .55), Z = mk('5', 'd', 'none', .5), X = mk('6', 'd', 'avoid', .5), C = mk('9', 'c', 'strong', .6), D = mk('8', 'd', 'strong', .6);
