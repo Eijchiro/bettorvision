@@ -303,3 +303,21 @@ test('a check is due an hour and again 30 minutes before a game, and not in betw
   assert.equal(at('2026-12-28T00:00:20Z', '2026-12-28T00:30:05Z'), true);
   assert.equal(at('2026-12-28T00:30:25Z', '2026-12-28T00:45:05Z'), false);
 });
+
+test('Strong picks on Home: ten, more only at 62%, frozen and graded once a game starts', async () => {
+  const { trackStrong } = await import('../server/strong.js'), { save } = await import('../server/store.js');
+  await save('strong', []);
+  const T = Date.parse('2026-12-28T20:00Z'), game = (id, start, state = 'pre') => ({ id, start, state });
+  const pick = (i, chance, gameId = 'b', line = 1.5) => ({ p: { id: String(i), name: 'P' + i, gameId, team: 'T', opp: { abbr: 'O' } }, ev: { cat: '3PM', side: 'over', line, price: -150, chance, h10: 8, n10: 10 } });
+  const games = [game('a', '2026-12-28T21:00Z'), game('b', '2026-12-28T23:00Z')], run = (list, now, h = { games: {} }) => trackStrong({ date: '2026-12-28', games, list, history: h, now });
+  const list = [...Array(12)].map((_, i) => pick(i, .60 - i / 100, i < 2 ? 'a' : 'b'));
+  assert.equal((await run(list, T)).today.length, 10);
+  assert.equal((await run([...Array(12)].map((_, i) => pick(i, .7 - i / 200)), T)).today.length, 12); // 11 and 12 are still 62% or better
+  assert.equal((await run([...Array(20)].map((_, i) => pick(i, .7)), T)).today.length, 15);
+  await run(list, T);
+  const later = await run(list.slice(2).map(x => ({ ...x, ev: { ...x.ev, line: 2.5 } })), Date.parse('2026-12-28T21:30Z'));
+  assert.equal(later.today.length, 10); assert.deepEqual(later.today.filter(x => x.begun).map(x => [x.id, x.line]), [['0', 1.5], ['1', 1.5]]); assert.equal(later.today.find(x => x.id === '5').line, 2.5);
+  const done = await run([], Date.parse('2026-12-28T23:50Z'), { games: { a: { teams: { t: { rows: [['0', 0, 0, 0, 0, 0, 2]] } } } } });
+  assert.deepEqual([done.won, done.lost, done.picks.find(x => x.id === '0').win, done.picks.find(x => x.id === '1').void], [1, 0, true, true]);
+  await save('strong', []);
+});

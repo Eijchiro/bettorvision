@@ -123,13 +123,8 @@ const pages = {
     const l = topPicks(), b = S.tracked.best, real = l.some(x => x.ev.verdict === 'best');
     return page('Best bets', dlong(S.date), `${covered()}${l.length ? `${real ? '' : `<p class="muted">Nothing earned Best Bet, so these are the strongest we found.</p>`}${l.map(bestCard).join('')}` : empty('No best bet right now', 'Nothing is strong enough yet. We check again as lines come in.')}`, '<a class="btn main" href="#history">Best bets history</a>');
   },
-  history() {
-    const b = S.tracked.best, days = [...new Set(b.picks.map(x => x.date))].sort(), at = days.includes(hday) ? hday : days.at(-1), i = days.indexOf(at), l = b.picks.filter(x => x.date === at), n = l.filter(x => x.win != null);
-    const go = (d, ic, label) => `<button class="btn round" ${d ? `data-hday="${d}"` : 'disabled'} aria-label="${label}">${icon(ic)}</button>`;
-    return page('Best bets history', '', days.length ? `<p class="rec"><span class="muted">All time</span>${tally(b)}</p>
-    <div class="hnav">${go(days[i - 1], 'prev', 'Earlier day')}<select id="hday" aria-label="Date">${[...days].reverse().map(d => `<option value="${d}"${d === at ? ' selected' : ''}>${dlong(d)}</option>`).join('')}</select>${go(days[i + 1], 'next', 'Later day')}</div>
-    <section class="card"><div class="row-head"><h2>${dshort(at)}</h2><b class="mono">${n.filter(x => x.win).length}/${n.length} hit</b></div><ul class="legs">${l.map(x => `<li><span><b>${esc(x.name)}</b> ${bet(x, 1)}</span><span class="tag ${x.void ? 'none' : x.win ? 'strong' : 'avoid'}">${x.void ? 'Void' : x.win ? 'Hit' : 'Miss'}</span></li>`).join('')}</ul></section>` : empty('No history yet', 'Finished Best Bets will be listed here by date.'), '<a class="btn" href="#best">Back to Best bets</a>');
-  },
+  history: () => past(S.tracked.best, 'Best bets history', 'Finished Best Bets will be listed here by date.', '<a class="btn" href="#best">Back to Best bets</a>'),
+  stronghistory: () => past(S.strong ?? { won: 0, lost: 0, open: 0, picks: [] }, 'Strong picks history', 'The Strong picks shown on Home will be listed here once their games finish.', '<a class="btn" href="#home">Back to Home</a>'),
   finder() {
     const q = filt.q.toLowerCase().trim(), rank = { best: 0, strong: 1, consider: 2, avoid: 3, none: 4 };
     const catQ = Object.keys(CATS).find(c => [CATS[c].short, CATS[c].label, c].some(x => x.toLowerCase() === q));
@@ -221,11 +216,20 @@ const covered = () => {
   const first = Math.min(...S.games.map(g => Date.parse(g.start)));
   return `<p class="muted covered">${S.early ? `Early look. The full check is ${new Date(first - 3 * 36e5).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}, and this list can change until then. ` : ''}Checked ${c.games} ${c.games === 1 ? 'game' : 'games'}, ${c.players} players and ${c.props} props.${c.waiting.length ? ` No lines yet for ${c.waiting.map(esc).join(', ')}.` : ''}${c.unplaced ? ` ${c.unplaced} ${c.unplaced === 1 ? 'player' : 'players'} with lines could not be rated.` : ''}</p>`;
 };
+// A finished-picks page: one day at a time, just the pick and hit or miss.
+const past = (b, title, none, back) => {
+  const days = [...new Set(b.picks.map(x => x.date))].sort(), at = days.includes(hday) ? hday : days.at(-1), i = days.indexOf(at), l = b.picks.filter(x => x.date === at), n = l.filter(x => x.win != null);
+  const go = (d, ic, label) => `<button class="btn round" ${d ? `data-hday="${d}"` : 'disabled'} aria-label="${label}">${icon(ic)}</button>`;
+  return page(title, '', days.length ? `<p class="rec"><span class="muted">All time</span>${tally(b)}</p>
+  <div class="hnav">${go(days[i - 1], 'prev', 'Earlier day')}<select id="hday" aria-label="Date">${[...days].reverse().map(d => `<option value="${d}"${d === at ? ' selected' : ''}>${dlong(d)}</option>`).join('')}</select>${go(days[i + 1], 'next', 'Later day')}</div>
+  <section class="card"><div class="row-head"><h2>${dshort(at)}</h2><b class="mono">${n.filter(x => x.win).length}/${n.length} hit</b></div><ul class="legs">${l.map(x => `<li><span><b>${esc(x.name)}</b> ${bet(x, 1)}</span><span class="tag ${x.void ? 'none' : x.win ? 'strong' : 'avoid'}">${x.void ? 'Void' : x.win ? 'Hit' : 'Miss'}</span></li>`).join('')}</ul></section>` : empty('No history yet', none), back);
+};
 const topPick = r => ({ p: P.get(r.id), ev: P.get(r.id).locked?.[r.cat] ?? P.get(r.id).props[r.cat] });
 const topPicks = () => [...S.picks.top.map(topPick), ...posted()];
-// The likeliest Strong picks that are not Best Bets, one per player, ten at most.
-const strongPicks = () => { const l = (S.picks.next ?? []).map(r => ({ p: P.get(r.id), ev: P.get(r.id).props[r.cat] })); return !l.length ? '' : `<section class="strongs" aria-labelledby="h-strong"><div class="page"><h2 id="h-strong">Strong picks</h2><p>High chance, but not quite a Best Bet.</p>
-  <div class="spicks">${l.map(({ p, ev }) => `<a class="spick" href="${solo(p, ev.cat)}">${face(p, 56)}<span class="sp-t"><span class="nm">${esc(p.name)}</span><b>${bet(ev, 1)}</b><small>${vs(p)}</small></span><span class="sp-n"><b class="mono">${Math.round(ev.chance * 100)}%</b><small class="mono">${ev.lineup?.lift ? `${ev.lineup.h}/${ev.lineup.n}` : `${ev.h10}/${ev.n10}`}</small></span></a>`).join('')}</div>
+// The Strong picks of the day: the likeliest ones that are not Best Bets. A started game's picks stay as they were last shown.
+const strongPicks = () => { const l = (S.strong?.today ?? []).filter(x => P.has(x.id)); return `<section class="strongs" aria-labelledby="h-strong"><div class="page"><h2 id="h-strong">Strong picks</h2><p>High chance, but not quite a Best Bet.</p>
+  <p class="more top"><a class="btn" href="#stronghistory">Strong picks history</a></p>
+  ${l.length ? `<div class="spicks">${l.map(x => { const p = P.get(x.id); return `<a class="spick" href="${solo(p, p.props[x.cat] ? x.cat : '')}">${face(p, 56)}<span class="sp-t"><span class="nm">${esc(p.name)}</span><b>${bet(x, 1)}</b><small>${vs(p)}${x.begun ? ' · Started' : ''}</small></span><span class="sp-n"><b class="mono">${Math.round(x.chance * 100)}%</b><small class="mono">${x.h}/${x.n}</small></span></a>`; }).join('')}</div>` : '<p>None right now. We check again as lines come in.</p>'}
   <p class="more"><a class="btn" href="#finder">See all in Prop finder</a></p></div></section>`; };
 const alertIcon = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22.500 21h-21z" fill="#FFC21A" stroke="#7A5200" stroke-width="1.500" stroke-linejoin="round"/><path d="M12 9.500v5.500M12 17.700v.6" stroke="#3A2700" stroke-width="2.200" stroke-linecap="round"/></svg>';
 // A yellow warning only when it is our own call, or when outside picks like it and we do not.
@@ -530,7 +534,7 @@ const NAV = [['home', 'Home'], ['games', 'Games'], ['best', 'Best bets'], ['find
 function render(keep) {
   if (!S) return; // still loading; the first load renders whatever page is open
   const [r, a, b] = (location.hash.slice(1) || 'home').split('-'), fn = Object.hasOwn(pages, r) ? pages[r] : pages.home;
-  const cur = { game: 'games', player: 'games', prop: 'finder', history: 'best' }[r] ?? r;
+  const cur = { game: 'games', player: 'games', prop: 'finder', history: 'best', stronghistory: 'home' }[r] ?? r;
   $('#nav').innerHTML = NAV.map(([k, n]) => `<a href="#${k}" ${k === cur ? 'aria-current="page"' : ''}>${n}${k === 'parlay' && legs.length ? `<span class="count">${legs.length}</span>` : ''}</a>`).join('');
   $('#tabs').innerHTML = NAV.slice(0, 5).map(([k, n]) => `<a href="#${k}" ${k === cur ? 'aria-current="page"' : ''}>${icon(k, 22)}${n.replace('Prop finder', 'Finder')}</a>`).join('');
   $('.gear').innerHTML = icon('preferences', 22);

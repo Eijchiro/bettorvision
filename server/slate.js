@@ -1,5 +1,6 @@
 // Assembles everything the site shows for one NBA date.
 import { settle, trackParlays } from './parlays.js';
+import { trackStrong } from './strong.js';
 import { scoreboard, injuries, propLines, rosterBios, currentSlate, addDays } from './espn.js';
 import { coversPicks, norm, losing } from './covers.js';
 import { outsideGuides, guidesFor } from './guides.js';
@@ -120,11 +121,12 @@ export async function buildSlate(today = currentSlate()) {
   const hurt = new Map(players.filter(p => p.injury).map(p => [p.id, p.injury.status]));
   const tracked = await track(date, rated.map(x => ({ ...x, top: isTop.has(x.p.id + x.ev.cat) })), games, history, hurt);
   const parlays = await trackParlays({ date, games, pool: legs, spare: players.flatMap(p => Object.values(p.props).filter(e => e.verdict !== 'avoid' && e.side && e.chance != null).map(ev => ({ p, ev }))).filter(x => open(x) && !x.p.injury), history, hurt, open: opens(games) });
+  const home = await trackStrong({ date, games, list: strong.filter(x => !top.some(t => t.p.id === x.p.id) && x.ev.bestChecks.find(c => c.label === 'Holds up without a missing teammate')?.ok !== false), history });
   if (!process.env.HOSTED) await logOutside(date, players, games, history, START).catch(e => console.error('outside log', e.message));
   return { date, today, builtAt: new Date().toISOString(), games, upcoming: next.flat().filter(g => g.seasonType === 2),
     players: players.map(({ games: l, research, ...p }) => ({ ...p, guides: anonymous(p.guides), log: l.map(packGame) })),
-    picks: { top: top.map(ref), strong: passed.map(ref), next: strong.filter(x => !top.some(t => t.p.id === x.p.id) && x.ev.bestChecks.find(c => c.label === 'Holds up without a missing teammate')?.ok !== false).slice(0, 10).map(ref) },
-    injuries: inj, tracked, parlays, early: Date.now() < opens(games), coverage };
+    picks: { top: top.map(ref), strong: passed.map(ref), next: home.today.filter(x => !x.begun).map(x => ({ id: x.id, cat: x.cat })) },
+    injuries: inj, tracked, parlays, strong: home, early: Date.now() < opens(games), coverage };
 }
 
 // A Best Bet stays in Best bets all day at the line it was picked at (p.locked). Prop finder and player pages show the live line instead once it moves.

@@ -43,7 +43,7 @@ jobs:
           git fetch --depth 1 origin record
           mkdir -p data
           for f in tracked alerts; do git show FETCH_HEAD:$f.json > data/$f.json; done
-          if git cat-file -e FETCH_HEAD:parlays.json; then git show FETCH_HEAD:parlays.json > data/parlays.json; fi
+          for f in parlays strong; do if git cat-file -e FETCH_HEAD:$f.json; then git show FETCH_HEAD:$f.json > data/$f.json; fi; done
       - name: Check
         id: check
         run: node scripts/publish.js
@@ -56,7 +56,7 @@ jobs:
         if: steps.check.outputs.built == 'true'
         run: |
           git worktree add -q --detach ../record FETCH_HEAD
-          cp data/tracked.json data/alerts.json data/parlays.json ../record/
+          cp data/tracked.json data/alerts.json data/parlays.json data/strong.json ../record/
           cd ../record
           git add -A
           git diff --cached --quiet && exit 0

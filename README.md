@@ -64,6 +64,7 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - Factors tested on 43,129 player games (2022-23 to December 2026). Kept: scoring history against the opponent (`server/versus.json`, small but repeated in both halves of the data) and a regular teammate newly out (points and assists). Not counted: career rebounds, assists and threes against the opponent. Past-season meetings are not shown on the site. Dropped because they showed no effect: Christmas games, a player's own Christmas history, facing a former team, back-to-backs, long rest, and the opponent's last eight games of defense beyond its season numbers.
 - An absence counts as new unless the player's last 10 games were mostly without that teammate.
 
+- `server/strong.js` keeps the Strong picks listed on Home (ten a day, up to 15 when the extra ones are 62% or better) in `data/strong.json`: they follow the live line until their game starts, then are frozen and graded for the Strong picks history page.
 - As soon as the last game is final, the site moves to the next game day (`gameDay`). `server/parlays.js` suggests parlays by chance to hit (Best, Strong, then at most one Lean), keeps them at their lines from the big check on, and grades them in `data/parlays.json`.
 
 - Build your own (Parlay page) takes Over or Under on any open prop. `rateParlay` in `shared/engine.js` starts at Strong and each problem caps it: Good, Consider, Bad or Avoid.
