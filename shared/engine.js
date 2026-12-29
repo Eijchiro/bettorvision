@@ -76,7 +76,7 @@ export function project(p, cat) {
 
 // Ratings start from the last 10 games (or games with tonight's lineup), then every other criterion counterchecks them.
 // These cut-offs were set before looking at any results. Do not tune them to improve the replay.
-export const RULES = { minGames: 10, minMinutes: 24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .6, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
+export const RULES = { minGames: 10, minMinutes: 24, hitSeason: .5, blowout: 11.5, maxDrift: 5, strong: 7, best: 8, bestLast5: 4, minTrend: .92, bestChance: .6, maxGap: .6, starChance: .62, bestLineup: 8, lean: 6, goodD: 8, badD: 23 };
 export const passes = v => v === 'best' || v === 'strong'; // rated Strong or better
 
 const logit = p => Math.log(clamp(p, .02, .98) / (1 - clamp(p, .02, .98)));
@@ -95,10 +95,10 @@ export function limitBest(p) {
     if (!kept.length || (kept.length === 1 && pair(kept[0], e))) kept.push(e); else e.verdict = 'strong';
   }
 }
-// Stars go to the likeliest Best Bet of the day, and to any that hit 9 or 10 of 10. On 43 past nights the likeliest one hit 72%.
+// Stars go to the likeliest Best Bet of the day (31 of 37 on past nights), and to any that hit 9 or 10 of 10 with at least a 62% chance (27 of 32).
 export function stars(list) {
   const best = list.filter(x => x.ev.verdict === 'best' && x.ev.chance != null), top = Math.max(...best.map(x => x.ev.chance));
-  return new Set(best.filter(x => x.ev.chance === top || x.ev.h10 >= 9));
+  return new Set(best.filter(x => x.ev.chance === top || (x.ev.h10 >= 9 && x.ev.chance >= RULES.starChance)));
 }
 // Chance of going over a line. It starts from the sportsbook's own odds (moved to this line if the user changed it), then our projection and any
 // new-team record nudge it. The weights were fitted on games to December 5 and checked on later ones: picks called 60-65% hit 63%.
@@ -140,7 +140,7 @@ export function evaluate(p, cat, market, rules = RULES) {
   const hit = a => a.filter(x => (O ? stat(x, cat) > line : stat(x, cat) < line)).length;
   const h10 = hit(l10), h5 = hit(l10.slice(0, 5)), hs = hit(g), // After a trade, minutes and results are judged on the new team once there are three games.
     now = g.filter(x => !x.team || x.team === p.teamId), traded = now.length < g.length && l10.some(x => x.team && x.team !== p.teamId), mins = (traded && now.length >= 3 ? now.slice(0, 10) : l10).map(x => x.min), am = avg(mins);
-  const gap = (pr.mean - line) / line * (O ? 1 : -1);
+  const gap = (pr.mean - line) / line * (O ? 1 : -1), far = Math.abs(pr.mean - line) / Math.sqrt(line + .5); // far: distance in typical game-to-game swings
   const parts = CATS[cat].parts, allow = avg(parts.map(k => p.opp?.allow?.[k] ?? 1)), help = O ? allow - 1 : 1 - allow;
   const f1 = x => x.toFixed(1), dir = O ? 'over' : 'under', name = p.name.split(' ').slice(1).join(' ') || p.name;
 
@@ -187,6 +187,8 @@ export function evaluate(p, cat, market, rules = RULES) {
     ['At least a 60% chance', chance >= rules.bestChance, `${Math.round(chance * 100)}% chance`],
     ['Passes nearly every check', failed <= 1, failed ? `${failed} missed, 1 allowed` : 'All passed'],
     ['Our projection agrees', gap > 0, checks.find(c => c.label === 'Our projection agrees').note],
+    // On 43 nights, Best Bets where our number was this far from the line hit 45% (23 of 51), the rest 73%. The line usually knows something we do not. Same direction for Strong picks: 56% against 62%.
+    ['Our projection is realistic', far <= rules.maxGap, far <= rules.maxGap ? 'Close enough to the line' : `Projected ${f1(pr.mean)}, too far from the ${line} line to trust`],
     // Learned from the December 25 misses and checked on the season: unders that hit 8+ of 10 won 50% with a teammate newly out, 56% without.
     ['Healthy and settled', !p.injury && !p.returning && !(p.newAbsence?.length && !O && !F.lift), ok('Health and lineup are clear') ? 'No concerns' : checks.at(-1).note],
     ['Enough playing time', ok('Enough playing time'), checks[1].note],

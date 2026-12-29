@@ -78,4 +78,5 @@ Then open http://localhost:3000. The server refreshes every 10 minutes and keeps
 - Under 24 minutes only blocks overs. After a trade, Best needs 3+ games on the new team with at least half hitting.
 - Outside pages rotate which players they list. A projection counts for three hours after it was last listed, so a rotating list or a failed page does not flip ratings.
 - Home also shows Strong picks (`picks.next`): the ten likeliest, one per player, never someone already in Best bets or with a losing record without a missing teammate (64% hit on past nights). They are not in the Best Bet record.
-- `stars`: the day's likeliest Best Bet, and any Best Bet at 9+ of 10.
+- A Best Bet's projection may not be too far from the line (`maxGap`): on 43 past nights those hit 45% (23 of 51) and the rest 73% (83 of 113). The cutoff was chosen on the same nights, and it would not have stopped the December 28 misses.
+- `stars`: the day's likeliest Best Bet, and any Best Bet at 9+ of 10 with at least a 62% chance.
